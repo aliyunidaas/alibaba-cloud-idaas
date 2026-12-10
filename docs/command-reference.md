@@ -9,6 +9,7 @@
 | Command | Purpose | Status |
 |------|------|------|
 | `onboard` | Discover instance + login + list roles + generate CLI tool config | ✅ |
+| `install-cloud-cli` | Check and install selected cloud CLI executables | ✅ |
 | `configure switch` | Explicitly switch the Broker default profile only | ✅ |
 | `login` | Device-code login to IDaaS and cache the access token | ✅ |
 | `fetch-token` | Fetch credentials and output JSON (credential_process contract) | ✅ |
@@ -51,7 +52,7 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | Flag | Alias | Description | Default | Required |
 |------|------|------|--------|------|
 | `--instance` | `-i` | IDaaS instance domain (inferred from an existing profile when omitted) | — | When not inferable |
-| `--target` | — | Target CLI tools (comma-separated: `aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`) | all applicable | No |
+| `--target` | — | Configuration targets (comma-separated: `aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`) | all applicable | No |
 | `--aws-region` | — | Explicit AWS region override; must match the role ARN partition. Compatible existing regions are retained when omitted | by partition | No |
 | `--result-file` | — | Write credential-free JSON to a new .json file, separate from login prompts; never overwrite an old file | disabled | No |
 | `--prefix` | — | Prefix for generated profile names | vendor-based (`aliyun`/`aws`/`tencentcloud`) | No |
@@ -59,6 +60,38 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | `--vpc` | — | Prefer the VPC endpoint | `false` | No |
 | `--client-id` | — | Broker client application ID (passed through to `login`) | explicit > matching selected/unambiguous profile > `iap_cloud_idaas_cli` | No |
 | `--force-new` | `-N` | Force device-code login (passed through to `login`) | `false` | No |
+
+### `install-cloud-cli`
+
+Run this after selecting the clouds you want to use. You can run it before or after `onboard`, without signing in to IDaaS. `onboard --target` selects which cloud CLI configuration to write.
+
+```shell
+# Find compatible local executables without installing anything
+alibaba-cloud-idaas install-cloud-cli --check aliyun-cli aws-cli tencentcloud-cli
+alibaba-cloud-idaas install-cloud-cli aliyun-cli aws-cli tencentcloud-cli
+# Authorize a compatible installation if the existing AWS command is incompatible or unusable
+alibaba-cloud-idaas install-cloud-cli --upgrade aws-cli
+```
+
+The command checks each selected tool across PATH and in known installation locations. It reuses a working Alibaba Cloud CLI v3 with External credential support, AWS CLI v2, or TCCLI v3 or newer without a download. If no compatible copy is available, an incompatible or unusable copy requires an explicit `--upgrade` on a subsequent invocation. The package manager or system copy can be upgraded manually using its original installation method.
+
+Running `install-cloud-cli` without `--check` authorizes downloading and installing missing tools as well as checking local copies. `--check` prints the version and absolute path for each compatible tool. It exits nonzero if any selected tool is missing or unusable. It runs local executable probes without downloading or installing tools or writing credential profiles. The Broker and local programs may create diagnostic files or directories. Use `--check` and `--upgrade` in separate invocations.
+
+| Platform | Alibaba Cloud CLI | AWS CLI v2 | TCCLI |
+| --- | --- | --- | --- |
+| macOS amd64/arm64 | Alibaba Cloud CDN archive | Amazon PKG, current user | Tencent package from PyPI |
+| Linux amd64/arm64 | Alibaba Cloud CDN archive | Amazon ZIP and installer, current user | Tencent package from PyPI |
+| Windows amd64 | Alibaba Cloud CDN ZIP | Amazon current-user MSI | Tencent package from PyPI |
+
+TCCLI uses an isolated virtual environment and requires Python 3 with `venv` and pip available locally. Automatic installation needs access to public PyPI and its package file hosts, directly or via a proxy. It ignores local pip index and mirror settings. In offline or mirror-only environments, install TCCLI using your approved channel first, then use `--check` to verify reuse. On Linux, use a distribution supported by the vendor installers, including a glibc-based system for AWS CLI v2.
+
+Automatic downloads use the current packages at the official distribution points. IDaaS relies on HTTPS and checks that the installed command runs and reports a compatible version. It does not independently pin versions or verify vendor signatures or checksums. For policies requiring artifact verification, use the vendor's manual installation instructions, then run `--check` to verify the locally installed executable can be reused.
+
+Downloads of Alibaba Cloud CLI and AWS CLI trust system roots and the additional PEM bundle configured in `ALIBABA_CLOUD_IDAAS_ROOT_CERTIFICATES`. These downloads always verify TLS, even if `ALIBABA_CLOUD_IDAAS_UNSAFE_SKIP_CERTIFICATE_VERIFICATION` is enabled for other IDaaS requests.
+
+Installations are under the user's `~/.cloud_idaas/cloud-cli/tools` directory. On Windows, the official AWS CLI MSI installs in the vendor's current-user location and adds that directory to the user's PATH. In other cases, use the printed absolute path or put its directory first on PATH before running the bare commands printed by `onboard`. Run `--check` to recover the path in later shells. Earlier `install-*` directories are retained so scripts using their absolute paths keep working. If reclaiming disk space, keep the generation named in the corresponding `current` file and delete only directories you have confirmed are no longer used.
+
+If a tool fails, the command continues with the remaining tools and exits nonzero with the failing tool, reason, and vendor instructions. Fix the issue and rerun with all the same tools or just those that failed. The next run reuses working installations. [Alibaba Cloud CLI manual installation](https://help.aliyun.com/zh/cli/install-update-alibaba-cloud-cli) · [AWS CLI v2 manual installation](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [TCCLI manual installation](https://cloud.tencent.com/document/product/440/34011)
 
 ### `configure switch`
 

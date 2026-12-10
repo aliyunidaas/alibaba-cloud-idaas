@@ -162,6 +162,23 @@ func BuildHttpClient() *http.Client {
 	return client
 }
 
+// BuildVerifiedHTTPClient trusts the system roots and any configured CA file.
+// It keeps certificate verification enabled even when other IDaaS requests opt out.
+func BuildVerifiedHTTPClient(timeout time.Duration) (*http.Client, error) {
+	client := &http.Client{Timeout: timeout}
+	if RootCertificates == "" {
+		return client, nil
+	}
+	certPool, err := loadRootCertificates(RootCertificates)
+	if err != nil {
+		return nil, errors.Wrapf(err, "load %s", constants.EnvRootCertificates)
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: certPool}
+	client.Transport = transport
+	return client, nil
+}
+
 func loadRootCertificates(caFile string) (*x509.CertPool, error) {
 	if caFile == "" {
 		return nil, nil

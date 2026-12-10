@@ -7,6 +7,7 @@ import (
 
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/agent"
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/configure"
+	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/install_cloud_cli"
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/login"
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/logout"
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/onboard"
@@ -50,6 +51,7 @@ func innerMain() error {
 		fetch_token.BuildCommand(),
 		configure.BuildCommand(),
 		onboard.BuildCommand(),
+		install_cloud_cli.BuildCommand(),
 		login.BuildCommand(),
 		logout.BuildCommand(),
 		status.BuildCommand(),

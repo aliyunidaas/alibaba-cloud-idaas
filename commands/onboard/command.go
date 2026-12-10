@@ -85,8 +85,9 @@ var (
 
 func BuildCommand() *cli.Command {
 	return &cli.Command{
-		Name:  "onboard",
-		Usage: "Discover instance, list assumable cloud roles, and generate CLI tool configs",
+		Name:        "onboard",
+		Usage:       "Discover instance, list assumable cloud roles, and generate CLI tool configs",
+		Description: "--target selects configuration targets. To install cloud CLI executables, run install-cloud-cli before or separately from onboard.",
 		Flags: []cli.Flag{
 			stringFlagInstance,
 			stringFlagTarget,

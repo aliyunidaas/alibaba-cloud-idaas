@@ -36,6 +36,17 @@ GOOS=linux   GOARCH=amd64 go build -o alibaba-cloud-idaas .
 GOOS=windows GOARCH=amd64 go build -o alibaba-cloud-idaas.exe .
 ```
 
+## Install cloud CLIs on demand
+
+Once you know which clouds you will use, install their CLIs before onboarding. The IDaaS release contains the IDaaS executable and downloads your selected tools at runtime.
+
+```shell
+alibaba-cloud-idaas install-cloud-cli aliyun-cli aws-cli
+alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --target aliyun-cli,aws-cli
+```
+
+Use `tencentcloud-cli` to select TCCLI. See the [installation command reference](docs/command-reference.md#install-cloud-cli) for compatibility checks, platforms, and retries.
+
 ## External signers
 
 Supported external signers:
@@ -660,4 +671,4 @@ $ echo '{ "protocolVersion": 1, "provider": "idaas", "ids": ["default_model"] }'
 
 ### Onboarding configuration compatibility
 
-Version 0.2.5-beta preserves existing defaults, identity names and config version 1. AWS profiles use partition-compatible regions and are named only; conflicting existing regions require an explicit override. Ambiguous instance resolution and configuration failures are errors, never silent identity switches. `configure switch --profile <name>` explicitly selects the Broker default only. See [commands and migration notes](docs/command-reference.md). This version does not change credential caching or repeated device authorization.
+Version 0.2.7-beta preserves existing defaults, identity names and config version 1. AWS profiles use partition-compatible regions and are named only; conflicting existing regions require an explicit override. Ambiguous instance resolution and configuration failures are errors, never silent identity switches. `configure switch --profile <name>` explicitly selects the Broker default only. See [commands and migration notes](docs/command-reference.md). This version does not change credential caching or repeated device authorization.
