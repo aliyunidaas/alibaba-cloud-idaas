@@ -36,6 +36,17 @@ GOOS=linux   GOARCH=amd64 go build -o alibaba-cloud-idaas .
 GOOS=windows GOARCH=amd64 go build -o alibaba-cloud-idaas.exe .
 ```
 
+## 按需安装云 CLI
+
+确定要使用哪些云后，可在凭证接入前安装对应的命令行工具。IDaaS 发布包只包含 IDaaS CLI 可执行文件，所选工具在运行时下载。
+
+```shell
+alibaba-cloud-idaas install-cloud-cli aliyun-cli aws-cli
+alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --target aliyun-cli,aws-cli
+```
+
+安装 TCCLI 时指定 `tencentcloud-cli`。版本要求、平台支持和重试方法见[安装命令参考](docs/command-reference_zh.md#install-cloud-cli)。
+
 ## 外部签名器
 
 支持的外部签名器：
@@ -657,4 +668,4 @@ $ echo '{ "protocolVersion": 1, "provider": "idaas", "ids": ["default_model"] }'
 
 ### 接入配置兼容性
 
-`0.2.5-beta` 保留现有默认身份、具名 profile 和配置 version=1。AWS 新建具名 profile 按 ARN 分区选择地域，不自动设置 default；已有地域冲突需要明确覆盖。多实例推断歧义及配置写入失败返回错误，不静默换身份。Broker 默认可用 `configure switch --profile <name>` 单独切换。详见 [命令与迁移说明](docs/command-reference_zh.md)。此版本不包含缓存/二次授权问题的修复。
+`0.2.7-beta` 保留现有默认身份、具名 profile 和配置 version=1。AWS 新建具名 profile 按 ARN 分区选择地域，不自动设置 default；已有地域冲突需要明确覆盖。多实例推断歧义及配置写入失败返回错误，不静默换身份。Broker 默认可用 `configure switch --profile <name>` 单独切换。详见 [命令与迁移说明](docs/command-reference_zh.md)。此版本不包含缓存/二次授权问题的修复。

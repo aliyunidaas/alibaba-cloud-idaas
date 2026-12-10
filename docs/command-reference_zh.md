@@ -9,6 +9,7 @@
 | 命令 | 用途 | 状态 |
 |------|------|------|
 | `onboard` | 发现实例 + 登录 + 列角色 + 生成 CLI 工具配置 | ✅ |
+| `install-cloud-cli` | 检查并安装选中的云 CLI 可执行文件 | ✅ |
 | `configure switch` | 仅显式切换 Broker 默认 profile | ✅ |
 | `login` | 设备码登录 IDaaS 并缓存 access token | ✅ |
 | `fetch-token` | 取凭证输出 JSON（credential_process 契约） | ✅ |
@@ -51,7 +52,7 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | 参数 | 别名 | 说明 | 默认值 | 必填 |
 |------|------|------|--------|------|
 | `--instance` | `-i` | IDaaS 实例域名（未传时从已有 profile 推断） | — | 无法推断时必填 |
-| `--target` | — | 目标 CLI 工具（逗号分隔：`aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`） | 全部适用 | 否 |
+| `--target` | — | 要生成配置的目标（逗号分隔：`aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`） | 全部适用 | 否 |
 | `--aws-region` | — | 显式覆盖 AWS 地域，须匹配角色 ARN 分区；不传时保留已有合法地域 | 按分区选择 | 否 |
 | `--result-file` | — | 将无凭证 JSON 结果写入全新的 .json 文件，不与登录提示混写、不覆盖旧文件 | 不生成 | 否 |
 | `--prefix` | — | 生成 profile 名前缀 | 按厂商自动选择（`aliyun`/`aws`/`tencentcloud`） | 否 |
@@ -59,6 +60,38 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | `--vpc` | — | 优先 VPC 端点 | `false` | 否 |
 | `--client-id` | — | broker 客户端应用 ID（透传给 login） | 显式 > 已有 profile > `iap_cloud_idaas_cli` | 否 |
 | `--force-new` | `-N` | 强制设备码登录（透传给 login） | `false` | 否 |
+
+### `install-cloud-cli`
+
+确定要使用的云后即可执行，建议在凭证接入前运行，也可在 `onboard` 之后补装。安装无需登录 IDaaS。`onboard --target` 负责选择要写入的云 CLI 配置。
+
+```shell
+# 查找本机可复用的工具，不执行安装
+alibaba-cloud-idaas install-cloud-cli --check aliyun-cli aws-cli tencentcloud-cli
+alibaba-cloud-idaas install-cloud-cli aliyun-cli aws-cli tencentcloud-cli
+# 已有的 AWS 命令不兼容或不可运行时，明确允许安装兼容版本
+alibaba-cloud-idaas install-cloud-cli --upgrade aws-cli
+```
+
+命令会在 PATH 各目录和已知安装位置检查所选工具。可运行且支持 External 凭证的阿里云 CLI v3、AWS CLI v2、TCCLI v3 或更高版本会直接复用。没有兼容副本且现有命令不兼容或不可运行时，会报告原因，由用户决定是否带 `--upgrade` 重试。也可以按原安装渠道手动升级现有副本。
+
+执行普通 `install-cloud-cli` 即授权下载并安装所选的缺失工具。`--check` 运行本机程序的版本或帮助命令，输出每个兼容工具的版本和绝对路径，不下载或安装工具，也不写凭证配置。IDaaS CLI 和本机程序可能创建诊断文件或目录。如果有工具缺失或不可用，命令返回非零状态。`--check` 和 `--upgrade` 需分开执行。
+
+| 平台 | 阿里云 CLI | AWS CLI v2 | TCCLI |
+| --- | --- | --- | --- |
+| macOS amd64/arm64 | 阿里云 CDN 压缩包 | Amazon PKG，当前用户 | 腾讯云发布的 PyPI 包 |
+| Linux amd64/arm64 | 阿里云 CDN 压缩包 | Amazon ZIP 和安装器，当前用户 | 腾讯云发布的 PyPI 包 |
+| Windows amd64 | 阿里云 CDN ZIP | Amazon 当前用户 MSI | 腾讯云发布的 PyPI 包 |
+
+TCCLI 安装到独立虚拟环境，本机需有支持 `venv` 和 pip 的 Python 3。自动安装需要直连或通过代理访问公共 PyPI 及其包文件站点，并忽略本机 pip 索引和镜像设置。在离线或仅能使用内网镜像的环境中，可先通过获准的渠道安装，再用 `--check` 确认可复用。Linux 需使用厂商安装器支持的发行版，AWS CLI v2 需要 glibc 环境。
+
+自动安装使用厂商官方渠道当时提供的安装包。IDaaS 通过 HTTPS 下载，安装后运行版本命令验证可用性和兼容性。自动安装尚未固定版本或独立校验厂商签名和校验和。需要验证制品完整性的环境，可按厂商文档手动安装后运行 `--check` 确认可复用。
+
+阿里云 CLI 和 AWS CLI 下载信任系统根证书，也读取 `ALIBABA_CLOUD_IDAAS_ROOT_CERTIFICATES` 指定的 PEM 证书文件。即使其他 IDaaS 请求开启 `ALIBABA_CLOUD_IDAAS_UNSAFE_SKIP_CERTIFICATE_VERIFICATION`，这两种下载仍校验 TLS 证书。
+
+工具默认安装到当前用户的 `~/.cloud_idaas/cloud-cli/tools` 目录下。Windows 的 AWS CLI 由官方 MSI 安装到当前用户目录，并由 MSI 将安装目录加入用户 PATH。其他情况下，可直接使用输出的绝对路径，也可把输出目录放到 PATH 中同名命令之前，再执行 `onboard` 打印的验证命令。新终端可通过 `--check` 找回绝对路径。旧的 `install-*` 目录保留，以便使用绝对路径的脚本继续运行。需要释放磁盘空间时，保留对应 `current` 文件指向的目录，仅清理已确认不再使用的旧目录。
+
+单个工具失败时，其余工具会继续处理，命令最终以非零状态退出并给出失败原因和手动安装文档。修复后可重试原命令，也可只重试失败的工具，已可用的工具会直接复用。 [阿里云 CLI 手动安装](https://help.aliyun.com/zh/cli/install-update-alibaba-cloud-cli) · [AWS CLI v2 手动安装](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [TCCLI 手动安装](https://cloud.tencent.com/document/product/440/34011)
 
 ### `configure switch`
 
