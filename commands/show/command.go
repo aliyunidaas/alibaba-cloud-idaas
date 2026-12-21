@@ -22,10 +22,11 @@ import (
 func BuildCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "show",
-		Usage: "Query and display information (profiles, roles, credentials, cache, token, status, instance)",
+		Usage: "Query and display information (profiles, roles, cloud users, credentials, cache, token, status, instance)",
 		Subcommands: []*cli.Command{
 			buildShowProfiles(),
 			buildShowRoles(),
+			buildShowCloudUsers(),
 			buildShowCache(),
 			buildShowToken(),
 			buildShowStatus(),
@@ -107,6 +108,88 @@ func showProfiles(configFile, filter string, color bool) error {
 	return nil
 }
 
+func discoveryFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.StringFlag{Name: "instance", Aliases: []string{"i"}, Usage: "IDaaS instance domain (optional with an unambiguous profile)"},
+		&cli.StringFlag{Name: "scope", Aliases: []string{"s"}, Usage: "Space-delimited scopes", Value: common.DefaultPamScope},
+		&cli.StringFlag{Name: "client-id", Usage: "Broker client id (default: from profile or iap_cloud_idaas_cli)"},
+		&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Usage: "IDaaS config file"},
+		&cli.BoolFlag{Name: "vpc", Usage: "Prefer VPC endpoint"},
+		&cli.BoolFlag{Name: "json", Usage: "Machine-readable JSON output"},
+	}
+}
+
+type discoverySession struct {
+	client                      *http.Client
+	endpoint, instanceID, token string
+}
+
+func startDiscovery(c *cli.Context) (*discoverySession, error) {
+	registration, err := common.ResolveRegistrationContext(c.String("config"), c.String("instance"), c.String("client-id"))
+	if err != nil {
+		return nil, err
+	}
+	client := utils.BuildHttpClient()
+	discovery, err := common.FetchInstanceDiscovery(client, registration.Instance)
+	if err != nil {
+		return nil, fmt.Errorf("discovery failed: %w", err)
+	}
+	if err := common.ValidateDiscovery(discovery); err != nil {
+		return nil, err
+	}
+	endpoint := common.ResolvePopEndpoint(discovery, c.Bool("vpc"))
+	token, err := common.DoLogin(discovery.DefaultAuthorizationServerIssuer, registration.ClientID, c.String("scope"), false)
+	if err != nil {
+		return nil, fmt.Errorf("login failed: %w", err)
+	}
+	return &discoverySession{client: client, endpoint: endpoint, instanceID: discovery.InstanceId, token: token}, nil
+}
+
+// --- show cloud-users ---
+
+func buildShowCloudUsers() *cli.Command {
+	return &cli.Command{
+		Name:        "cloud-users",
+		Usage:       "List accessible cloud users and console links for manual sign-in",
+		Description: "Device authorization may open a browser. Open console links manually and verify the browser identity. For custom clients, use the same --config, --client-id and --scope as login.",
+		Flags:       discoveryFlags(),
+		Action:      showCloudUsers,
+	}
+}
+
+func showCloudUsers(c *cli.Context) error {
+	session, err := startDiscovery(c)
+	if err != nil {
+		return err
+	}
+	list, err := common.DiscoverAccessibleCloudAccountUsers(session.client, session.endpoint, session.instanceID, session.token)
+	if err != nil {
+		return err
+	}
+	if c.Bool("json") {
+		return json.NewEncoder(c.App.Writer).Encode(list)
+	}
+	if len(list.Entities) == 0 {
+		_, err := fmt.Fprintln(c.App.Writer, "No accessible cloud users found.")
+		return err
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "Found %d cloud user(s). Open a console link manually and verify the signed-in browser identity.\n", list.TotalCount)
+	cell := common.RoleDisplayCell
+	for i, u := range list.Entities {
+		fmt.Fprintf(&out, "\n%d. %s (%s, account ID: %s)\n   User: %s (ID: %s)\n",
+			i+1, cell(u.CloudAccountName), cell(u.CloudAccountVendorType), cell(u.CloudAccountExternalId),
+			cell(u.CloudAccountUserName), cell(u.CloudAccountUserId))
+		if strings.TrimSpace(u.ConsoleLoginUrl) == "" {
+			out.WriteString("   No console login link currently available.\n")
+		} else {
+			fmt.Fprintf(&out, "   Console: %s\n", cell(u.ConsoleLoginUrl))
+		}
+	}
+	_, err = fmt.Fprint(c.App.Writer, out.String())
+	return err
+}
+
 // --- show roles ---
 
 func buildShowRoles() *cli.Command {
@@ -114,59 +197,26 @@ func buildShowRoles() *cli.Command {
 		Name:    "roles",
 		Aliases: []string{"role", "r"},
 		Usage:   "List assumable cloud roles for current user",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "instance", Aliases: []string{"i"}, Usage: "IDaaS instance domain (optional if profiles exist)"},
-			&cli.StringFlag{Name: "scope", Aliases: []string{"s"}, Usage: "Scope (default: urn:cloud:idaas:pam|.all)", Value: common.DefaultPamScope},
-			&cli.StringFlag{Name: "client-id", Usage: "Broker client id (default: from profile or iap_cloud_idaas_cli)"},
-			&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Usage: "IDaaS config file"},
-			&cli.BoolFlag{Name: "vpc", Usage: "Prefer VPC endpoint"},
-			&cli.BoolFlag{Name: "json", Usage: "Machine-readable JSON output"},
-		},
-		Action: func(c *cli.Context) error {
-			return showRoles(c.String("instance"), c.String("scope"), c.String("client-id"), c.String("config"), c.Bool("vpc"), c.Bool("json"))
-		},
+		Flags:   discoveryFlags(),
+		Action:  showRoles,
 	}
 }
 
-func showRoles(instance, scope, clientId, configFile string, preferVpc, jsonOutput bool) error {
-	context, err := common.ResolveRegistrationContext(configFile, instance, clientId)
+func showRoles(c *cli.Context) error {
+	session, err := startDiscovery(c)
 	if err != nil {
 		return err
 	}
-	instance = context.Instance
-	clientId = context.ClientID
-	httpClient := utils.BuildHttpClient()
-
-	discovery, err := common.FetchInstanceDiscovery(httpClient, instance)
-	if err != nil {
-		return fmt.Errorf("discovery failed: %w", err)
-	}
-	if err := common.ValidateDiscovery(discovery); err != nil {
-		return err
-	}
-	pop := common.ResolvePopEndpoint(discovery, preferVpc)
-	issuer := discovery.DefaultAuthorizationServerIssuer
-	if clientId == "" {
-		clientId = common.DefaultClientId
-	}
-
-	// Login (use cached token if available)
-	accessToken, err := common.DoLogin(issuer, clientId, scope, false)
-	if err != nil {
-		return fmt.Errorf("login failed: %w", err)
-	}
-
-	// List roles
-	list, err := common.DiscoverAssumableRoles(httpClient, pop, discovery.InstanceId, accessToken)
+	list, err := common.DiscoverAssumableRoles(session.client, session.endpoint, session.instanceID, session.token)
 	if err != nil {
 		return fmt.Errorf("list roles failed: %w", err)
 	}
-	if jsonOutput {
+	if c.Bool("json") {
 		body, err := json.Marshal(list)
 		if err != nil {
 			return fmt.Errorf("marshal roles: %w", err)
 		}
-		utils.Stdout.Println(string(body))
+		fmt.Fprintln(c.App.Writer, string(body))
 		return nil
 	}
 

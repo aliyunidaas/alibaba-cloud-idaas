@@ -313,7 +313,7 @@ alibaba-cloud-idaas fetch-token --profile my-api-key
 - `fetch-token`         - 获取 STS token，以 JSON 格式输出到 `stdout`
 - `show-token`          - 展示 STS token（人类可读）
 - `show-profiles`       - 展示 `~/.aliyun/alibaba-cloud-idaas.json` 或 `~/.cloud_idaas/idaas-cli.json` 中的 profile
-- `show`               - 查询子命令族（profiles / roles / cache / token / status / instance / signer-key）
+- `show`               - 查询子命令族（profiles / roles / [cloud-users](docs/command-reference_zh.md#show-cloud-users) / cache / token / status / instance / signer-key）
 - `status`              - 展示当前 profile / 登录态 / serve daemon 状态
 - `serve`               - 启动本地 HTTP 凭证服务（供 SDK `credentials_uri` 使用）
 - `execute`             - 将 STS token 注入环境变量并执行命令

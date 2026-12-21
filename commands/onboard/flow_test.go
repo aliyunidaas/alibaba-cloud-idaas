@@ -1,6 +1,7 @@
 package onboard
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +33,7 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 	t.Setenv("IDAAS_PROFILE", "")
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(home, "missing-credentials"))
 	var endpoint string
+	var failSecondPage atomic.Bool
 	roleCalls, unexpected := 0, 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -43,10 +46,18 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 				t.Error("role discovery mode or authorization missing")
 			}
 			if r.URL.Query().Get("nextToken") == "" {
+				if failSecondPage.Load() {
+					fmt.Fprint(w, `{"entities":[{"cloudAccountRoleId":"new","cloudAccountRoleName":"new","cloudAccountRoleExternalId":"acs:ram::123456789012:role/new","cloudAccountVendorType":"alibaba_cloud"}],"nextToken":"next+/="}`)
+					return
+				}
 				fmt.Fprint(w, `{"entities":[{"cloudAccountRoleId":"ali","cloudAccountRoleName":"ordinary","cloudAccountRoleExternalId":"acs:ram::123456789012:role/ordinary","cloudAccountVendorType":"alibaba_cloud"}],"nextToken":"next+/=","totalCount":2}`)
 			} else {
 				if r.URL.Query().Get("nextToken") != "next+/=" {
 					t.Error("cursor was not preserved")
+				}
+				if failSecondPage.Load() {
+					http.Error(w, `{"error":"InvalidParameter.NextToken"}`, http.StatusBadRequest)
+					return
 				}
 				fmt.Fprint(w, `{"entities":[{"cloudAccountRoleId":"aws","cloudAccountRoleName":"template","cloudAccountRoleExternalId":"arn:aws-cn:iam::123456789012:role/template","cloudAccountVendorType":"aws","createdByPermissionTemplate":true}],"totalCount":2}`)
 			}
@@ -158,5 +169,27 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 	cfg, err = config.ReadCloudCredentialConfig(broker)
 	if err != nil || cfg.CurrentProfile != "static" || len(cfg.Profile) != 3 || roleCalls != 6 || unexpected != 0 {
 		t.Fatal("inference changed defaults, duplicated identities, or initiated a device flow")
+	}
+	// A new first-page role must never reach any writer if pagination fails.
+	if err := os.WriteFile(aliFile, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshots := map[string][]byte{}
+	for _, path := range []string{broker, aliFile, awsFile} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshots[path] = data
+	}
+	failSecondPage.Store(true)
+	if err := run(); err == nil || !strings.Contains(err.Error(), "restart discovery") || roleCalls != 8 || unexpected != 0 {
+		t.Fatalf("expected second-page failure without reauthentication: %v", err)
+	}
+	for path, before := range snapshots {
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Errorf("failed discovery modified %s", path)
+		}
 	}
 }

@@ -14,7 +14,7 @@
 | `login` | Device-code login to IDaaS and cache the access token | ✅ |
 | `fetch-token` | Fetch credentials and output JSON (credential_process contract) | ✅ |
 | `serve` | Start a local HTTP credential service (for SDK credentials_uri) | ✅ |
-| `show` | Query subcommand family (profiles/roles/cache/token/status/instance/signer-key) | ✅ |
+| `show` | Query subcommand family (profiles/roles/cloud-users/cache/token/status/instance/signer-key) | ✅ |
 | `show-token` | Display current credentials in human-readable form | ✅ |
 | `show-profiles` | List configured profiles | ✅ |
 | `show-cache` | Display cache entries | ✅ |
@@ -216,6 +216,24 @@ alibaba-cloud-idaas show roles --json
 | `--config` | `-c` | Config file path | auto (see Configuration Files) | No |
 | `--vpc` | — | Prefer the VPC endpoint | `false` | No |
 | `--json` | — | Machine-readable JSON output | `false` | No |
+
+#### `show cloud-users`
+
+List your bound cloud users (initially Alibaba Cloud RAM users) with the same six flags as `show roles`. No role is required. You can omit `--instance` when the profile identifies one instance and client. `--vpc` affects only the API endpoint.
+
+Device authorization may open a browser. Open the returned `consoleLoginUrl` manually and check which IDaaS user is signed in there. IDaaS checks that browser identity again at sign-in. A binding may have no available link. The CLI never opens or saves console links.
+
+`--json` returns only `entities` and the collected `totalCount` after all pages succeed. An empty result is `{"entities":[],"totalCount":0}`. A failed page aborts the command without partial output.
+
+For a 401 invalid token, sign in again. For a 403 `unauthorized_scope`, first verify that the client has `cloud_account_user:read` and that your scope includes it. After a grant changes, refresh the cached token explicitly. The last two commands show matching options for a custom client.
+
+```shell
+alibaba-cloud-idaas show cloud-users --instance acme.aliyunidaas.com --json
+
+scope='urn:cloud:idaas:pam|cloud_account_user:read offline_access'
+alibaba-cloud-idaas login --instance acme.aliyunidaas.com --config ./broker.json --client-id app_xxx --scope "$scope" --force-new
+alibaba-cloud-idaas show cloud-users --instance acme.aliyunidaas.com --config ./broker.json --client-id app_xxx --scope "$scope"
+```
 
 #### `show status`
 

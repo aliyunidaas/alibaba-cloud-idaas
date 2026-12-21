@@ -313,7 +313,7 @@ Subcommands:
 - `fetch-token`         - Fetch STS token, output STS Token to `stdout` in JSON format
 - `show-token`          - Show STS token (human-readable)
 - `show-profiles`       - Show profiles from `~/.aliyun/alibaba-cloud-idaas.json` or `~/.cloud_idaas/idaas-cli.json`
-- `show`                - Query subcommands (profiles / roles / cache / token / status / instance / signer-key)
+- `show`                - Query subcommands (profiles / roles / [cloud-users](docs/command-reference.md#show-cloud-users) / cache / token / status / instance / signer-key)
 - `status`              - Show current profile / login status / serve daemon status
 - `serve`               - Start local HTTP credential service (for SDK `credentials_uri`)
 - `execute`             - Export STS token to environment and run command

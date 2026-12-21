@@ -14,7 +14,7 @@
 | `login` | 设备码登录 IDaaS 并缓存 access token | ✅ |
 | `fetch-token` | 取凭证输出 JSON（credential_process 契约） | ✅ |
 | `serve` | 启动本地 HTTP 凭证服务（供 SDK credentials_uri） | ✅ |
-| `show` | 查询子命令族（profiles/roles/cache/token/status/instance/signer-key） | ✅ |
+| `show` | 查询子命令族（profiles/roles/cloud-users/cache/token/status/instance/signer-key） | ✅ |
 | `show-token` | 人类可读展示当前凭证 | ✅ |
 | `show-profiles` | 列出已配置的 profile | ✅ |
 | `show-cache` | 展示缓存条目 | ✅ |
@@ -216,6 +216,24 @@ alibaba-cloud-idaas show roles --json
 | `--config` | `-c` | 配置文件路径 | 自动选择（见“配置文件”） | 否 |
 | `--vpc` | — | 优先 VPC 端点 | `false` | 否 |
 | `--json` | — | 机器可读 JSON 输出 | `false` | 否 |
+
+#### `show cloud-users`
+
+查询本人已绑定的云用户，首期支持阿里云 RAM 用户，无需云角色。沿用 `show roles` 的六个参数。配置可唯一确定实例与客户端时可省略 `--instance`。`--vpc` 只影响 API 端点。
+
+设备授权可能打开浏览器。请手动打开 `consoleLoginUrl` 并核对浏览器中的 IDaaS 身份，系统会按该身份重新校验登录资格。部分用户可能暂无可用链接。CLI 不自动打开或保存控制台链接。
+
+`--json` 在所有分页成功后仅输出 `entities` 和实际条数 `totalCount`，空结果为 `{"entities":[],"totalCount":0}`。任一页失败即退出，不输出部分结果。
+
+401 令牌无效时重新登录。403 `unauthorized_scope` 时先确认客户端已获 `cloud_account_user:read` 授权，且请求的 Scope 包含该权限。授权变更后主动重新登录以更新缓存。下面后两条命令展示自定义客户端登录与查询时如何保持参数一致。
+
+```shell
+alibaba-cloud-idaas show cloud-users --instance acme.aliyunidaas.com --json
+
+scope='urn:cloud:idaas:pam|cloud_account_user:read offline_access'
+alibaba-cloud-idaas login --instance acme.aliyunidaas.com --config ./broker.json --client-id app_xxx --scope "$scope" --force-new
+alibaba-cloud-idaas show cloud-users --instance acme.aliyunidaas.com --config ./broker.json --client-id app_xxx --scope "$scope"
+```
 
 #### `show status`
 
