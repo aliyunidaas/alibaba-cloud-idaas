@@ -327,6 +327,8 @@ alibaba-cloud-idaas fetch-token --profile my-api-key
 
 ### 零配置接入
 
+[RAM 用户 OAuth Profile](docs/command-reference_zh.md#ram-用户-profile试用)
+
 角色发现涵盖直接授权的角色和通过权限模板授予的角色。`onboard` 与 `show roles`
 每页固定发送 `includePermissionTemplateRoles=true`，全部分页成功后才展示完整结果或生成配置，
 不提供用户开关。任一页失败则本轮发现失败。

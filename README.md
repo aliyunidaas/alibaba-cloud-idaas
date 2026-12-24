@@ -327,6 +327,8 @@ Subcommands:
 
 ### Zero-config onboard
 
+[RAM user OAuth profiles](docs/command-reference.md#ram-user-profiles-preview)
+
 Role discovery includes directly authorized roles and roles granted through permission templates.
 Both `onboard` and `show roles` always request `includePermissionTemplateRoles=true`
 and fetch all pages before reporting success or generating profiles. There is no

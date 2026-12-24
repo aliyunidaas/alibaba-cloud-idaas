@@ -40,6 +40,11 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 		switch r.URL.Path {
 		case common.DiscoveryPath:
 			json.NewEncoder(w).Encode(map[string]interface{}{"instance_id": "isolated-test", "default_authorization_server_issuer": endpoint + "/oauth", "developer_api_endpoint": map[string]string{"internet": endpoint}})
+		case "/v2/isolated-test/cloudAccountUsers/_/actions/listAccessibleCloudAccountUsers":
+			if r.Header.Get("Authorization") == "" {
+				t.Error("missing device login")
+			}
+			fmt.Fprintf(w, `{"entities":[{"cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"123","cloudAccountUserId":"456","cloudAccountUserName":"alice","consoleLoginUrl":"%s/login/app/app_123/saml2/sso"}],"totalCount":1}`, endpoint)
 		case "/v2/isolated-test/cloudAccountRoles/_/actions/listAssumableCloudAccountRoles":
 			roleCalls++
 			if r.URL.Query().Get("includePermissionTemplateRoles") != "true" || r.Header.Get("Authorization") == "" {
@@ -192,4 +197,11 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 			t.Errorf("failed discovery modified %s", path)
 		}
 	}
+
+	t.Run("RAM user bypasses role discovery", func(t *testing.T) {
+		testRAMOnboard(t, home, endpoint, broker, aliFile)
+		if roleCalls != 8 || unexpected != 0 {
+			t.Error("RAM user requested unrelated services")
+		}
+	})
 }

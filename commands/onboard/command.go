@@ -86,10 +86,12 @@ var (
 func BuildCommand() *cli.Command {
 	return &cli.Command{
 		Name:        "onboard",
-		Usage:       "Discover instance, list assumable cloud roles, and generate CLI tool configs",
+		Usage:       "Configure cloud role profiles or an Alibaba Cloud RAM user OAuth profile",
 		Description: "--target selects configuration targets. To install cloud CLI executables, run install-cloud-cli before or separately from onboard.",
 		Flags: []cli.Flag{
 			stringFlagInstance,
+			&cli.StringFlag{Name: "identity-type", Value: "role", Usage: "role or cloud-user (currently Alibaba Cloud China, OAuth)"},
+			&cli.BoolFlag{Name: "separate-sso", Usage: "For cloud-user, confirm SSO before opening OAuth instead of using RelayState"},
 			stringFlagTarget,
 			&cli.StringFlag{Name: "result-file", Usage: "Write a credential-free versioned JSON result to a new file; progress remains on the terminal"},
 			&cli.StringFlag{Name: "aws-region", Usage: "AWS region override (must match the role ARN partition); defaults by partition"},
@@ -101,33 +103,41 @@ func BuildCommand() *cli.Command {
 		},
 		Action: func(c *cli.Context) error {
 			return runOnboard(&onboardOptions{
-				instance:   c.String("instance"),
-				target:     c.String("target"),
-				prefix:     c.String("prefix"),
-				configFile: c.String("config"),
-				preferVpc:  c.Bool("vpc"),
-				clientId:   c.String("client-id"),
-				forceNew:   c.Bool("force-new"),
-				awsRegion:  c.String("aws-region"),
-				resultFile: c.String("result-file"),
+				identityType: c.String("identity-type"),
+				separateSSO:  c.Bool("separate-sso"),
+				instance:     c.String("instance"),
+				target:       c.String("target"),
+				prefix:       c.String("prefix"),
+				configFile:   c.String("config"),
+				preferVpc:    c.Bool("vpc"),
+				clientId:     c.String("client-id"),
+				forceNew:     c.Bool("force-new"),
+				awsRegion:    c.String("aws-region"),
+				resultFile:   c.String("result-file"),
 			})
 		},
 	}
 }
 
 type onboardOptions struct {
-	instance   string
-	target     string
-	prefix     string
-	configFile string
-	preferVpc  bool
-	clientId   string
-	forceNew   bool
-	awsRegion  string
-	resultFile string
+	identityType string
+	separateSSO  bool
+	instance     string
+	target       string
+	prefix       string
+	configFile   string
+	preferVpc    bool
+	clientId     string
+	forceNew     bool
+	awsRegion    string
+	resultFile   string
 }
 
 func runOnboard(opts *onboardOptions) (runErr error) {
+	// Keep the original preview spelling working for existing scripts.
+	if opts.identityType == "ram-user" {
+		opts.identityType = "cloud-user"
+	}
 	configFilename, err := resolveConfigFilename(opts.configFile)
 	if err != nil {
 		return err
@@ -175,6 +185,9 @@ func runOnboard(opts *onboardOptions) (runErr error) {
 	if _, err := validatedTargets(opts.target, nil, false); err != nil {
 		return err
 	}
+	if err := validateIdentityOptions(opts); err != nil {
+		return err
+	}
 	httpClient := utils.BuildHttpClient()
 	result.Stage = "discover_instance"
 
@@ -196,9 +209,19 @@ func runOnboard(opts *onboardOptions) (runErr error) {
 	// 2. Login (delegate to common.DoLogin, transparent if cached)
 	result.Stage = "login"
 	utils.Stdout.Printf("[2/4] Login (complete SSO/MFA in browser if needed) ...\n")
-	_, err = common.DoLogin(issuer, clientId, common.DefaultPamScope, opts.forceNew)
+	token, err := common.DoLogin(issuer, clientId, common.DefaultPamScope, opts.forceNew)
 	if err != nil {
 		return errors.Wrapf(err, "login failed; retry login --instance %s --client-id %s --force-new after checking the error", instance, clientId)
+	}
+
+	if opts.identityType == "cloud-user" {
+		result.Stage = "list_users"
+		utils.Stdout.Println("[3/4] Listing accessible cloud users ...")
+		users, err := common.DiscoverAccessibleCloudAccountUsers(httpClient, pop, discovery.InstanceId, token)
+		if err != nil {
+			return err
+		}
+		return onboardRAMUser(opts, instance, discovery.InstanceId, pop, issuer, users.Entities, result)
 	}
 
 	// 3. List assumable roles (no vendor filter — multi-cloud)

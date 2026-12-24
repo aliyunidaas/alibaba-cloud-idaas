@@ -8,6 +8,8 @@ For published releases, see [GitHub Releases](https://github.com/aliyunidaas/ali
 
 Pending release.
 
+- Added `onboard --identity-type cloud-user` for Alibaba Cloud CLI OAuth profiles.
+
 - Restored unambiguous cloud discovery when the implicit default profile is non-cloud, while preserving explicit selections and rejecting ambiguous contexts; completed the command argument tables.
 
 - Added opt-in credential-free onboard --result-file JSON, complete read-only status markers, and a shared profile-login context resolver; clarified Skill authorization stages and legacy config precedence.

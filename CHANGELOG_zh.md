@@ -8,6 +8,8 @@
 
 待发布。
 
+- 新增 `onboard --identity-type cloud-user`，可在阿里云 CLI 配置独立的 RAM 用户 OAuth Profile。
+
 - 修复隐式默认指向非 cloud profile 时的无歧义角色发现兜底，保留显式选择与歧义保护，并补齐命令参数表。
 
 - 增加可选的无凭证 onboard --result-file JSON、完整只读状态标记及共用 profile 登录参数解析；补齐 Skill 授权阶段口径和旧配置路径优先级。

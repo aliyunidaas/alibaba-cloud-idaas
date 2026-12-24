@@ -52,6 +52,8 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | 参数 | 别名 | 说明 | 默认值 | 必填 |
 |------|------|------|--------|------|
 | `--instance` | `-i` | IDaaS 实例域名（未传时从已有 profile 推断） | — | 无法推断时必填 |
+| `--identity-type` | — | `role` 或 `cloud-user`（中国站，仅支持 aliyun-cli） | role | 否 |
+| `--separate-sso` | — | RAM 用户分步登录，确认免登后再打开 OAuth | false | 否 |
 | `--target` | — | 要生成配置的目标（逗号分隔：`aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`） | 全部适用 | 否 |
 | `--aws-region` | — | 显式覆盖 AWS 地域，须匹配角色 ARN 分区；不传时保留已有合法地域 | 按分区选择 | 否 |
 | `--result-file` | — | 将无凭证 JSON 结果写入全新的 .json 文件，不与登录提示混写、不覆盖旧文件 | 不生成 | 否 |
@@ -60,6 +62,19 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | `--vpc` | — | 优先 VPC 端点 | `false` | 否 |
 | `--client-id` | — | broker 客户端应用 ID（透传给 login） | 显式 > 已有 profile > `iap_cloud_idaas_cli` | 否 |
 | `--force-new` | `-N` | 强制设备码登录（透传给 login） | `false` | 否 |
+
+#### RAM 用户 Profile（试用）
+
+macOS 或 Linux 需已安装阿里云 CLI（按 3.3.10 适配）。管理员需开启用户 SSO，绑定员工与 RAM 用户，给设备客户端授予 `cloud_account_user:read`，并在 RAM 为目标用户分配 `official-cli` 应用访问权。
+
+```shell
+alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --identity-type cloud-user
+aliyun sts GetCallerIdentity --profile <命令输出的名称>
+```
+
+按提示完成设备登录，选择 RAM 用户，在同一浏览器核对身份并确认授权。默认尝试通过 RelayState 直达授权页。若停留在控制台，用 Ctrl+C 结束等待，再加 `--separate-sso` 重试。若提示添加访问者，请联系 RAM 管理员。OAuth 等待上限为 5 分钟。
+
+CLI 校验云账号、RAMUser 类型和用户 UID 后才向 `~/.aliyun/config.json` 添加 OAuth Profile。使用 `--prefix` 指定前缀，重名自动加序号，已有默认配置保持不变。凭证由官方 CLI 刷新，业务权限取决于 RAM 当前授权。
 
 ### `install-cloud-cli`
 
