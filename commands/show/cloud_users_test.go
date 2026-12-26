@@ -175,12 +175,12 @@ func writeUserPage(w http.ResponseWriter, name, endpoint string, calls int) {
 	case "empty-text", "empty-json":
 		fmt.Fprint(w, `{"entities":[],"totalCount":99}`)
 	case "missing-link":
-		fmt.Fprint(w, `{"entities":[{"cloudAccountName":"test\naccount","cloudAccountUserName":"alice","cloudAccountUserId":"001"}]}`)
+		fmt.Fprint(w, `{"entities":[{"cloudAccountName":"test\naccount","cloudAccountUserName":"alice","cloudAccountUserId":"car_one","cloudAccountUserExternalId":"001"}]}`)
 	case "public", "unauthorized", "forbidden":
 		if calls == 1 {
 			rows := make([]map[string]string, 100)
 			for i := range rows {
-				rows[i] = map[string]string{"cloudAccountUserId": fmt.Sprint(i)}
+				rows[i] = map[string]string{"cloudAccountUserId": fmt.Sprintf("car_%d", i), "cloudAccountUserExternalId": fmt.Sprint(i)}
 			}
 			json.NewEncoder(w).Encode(map[string]any{"entities": rows, "nextToken": "NT+/=&", "totalCount": 1})
 			return
@@ -192,10 +192,10 @@ func writeUserPage(w http.ResponseWriter, name, endpoint string, calls int) {
 		case "forbidden":
 			http.Error(w, `{"error":"unauthorized_scope"}`, 403)
 		default:
-			fmt.Fprint(w, `{"entities":[{"cloudAccountUserId":"100"}],"totalCount":1}`)
+			fmt.Fprint(w, `{"entities":[{"cloudAccountUserId":"car_100","cloudAccountUserExternalId":"100"}],"totalCount":1}`)
 		}
 	default:
-		fmt.Fprintf(w, `{"entities":[{"cloudAccountId":"internal","cloudAccountName":"prod","cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"000123","cloudAccountUserId":"001","cloudAccountUserName":"alice","consoleLoginUrl":"%s/login/app/app%%2Ftest/saml2/sso"}]}`, endpoint)
+		fmt.Fprintf(w, `{"entities":[{"cloudAccountId":"internal","cloudAccountName":"prod","cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"000123","cloudAccountUserId":"car_one","cloudAccountUserExternalId":"001","cloudAccountUserName":"alice","ssoLoginUrl":"%s/login/app/app%%2Ftest/saml2/sso"}]}`, endpoint)
 	}
 }
 
@@ -211,7 +211,7 @@ func checkDiscoveryOutput(t *testing.T, name, endpoint string, stdout *bytes.Buf
 			t.Fatal("incomplete aggregate")
 		}
 		for i, u := range list.Entities {
-			if u.CloudAccountUserId != fmt.Sprint(i) {
+			if u.CloudAccountUserId != fmt.Sprintf("car_%d", i) || u.CloudAccountUserExternalId != fmt.Sprint(i) {
 				t.Fatal("order changed")
 			}
 		}
@@ -238,7 +238,7 @@ func checkDiscoveryOutput(t *testing.T, name, endpoint string, stdout *bytes.Buf
 			t.Fatal("missing link or unsafe account display")
 		}
 	case "vpc-custom":
-		for _, want := range []string{"browser identity", "prod", "alibaba_cloud", "000123", "alice", "001", endpoint + "/login/app/app%2Ftest/saml2/sso"} {
+		for _, want := range []string{"browser identity", "prod", "alibaba_cloud", "000123", "alice", "car_one", "UID: 001", endpoint + "/login/app/app%2Ftest/saml2/sso"} {
 			if calls != 1 || !strings.Contains(out, want) {
 				t.Errorf("unexpected sign-in output, missing %s", want)
 			}

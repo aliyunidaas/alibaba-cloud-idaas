@@ -44,7 +44,7 @@ func TestOnboardFlowAndPartialFailure(t *testing.T) {
 			if r.Header.Get("Authorization") == "" {
 				t.Error("missing device login")
 			}
-			fmt.Fprintf(w, `{"entities":[{"cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"123","cloudAccountUserId":"456","cloudAccountUserName":"alice","consoleLoginUrl":"%s/login/app/app_123/saml2/sso"}],"totalCount":1}`, endpoint)
+			fmt.Fprintf(w, `{"entities":[{"cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"123","cloudAccountUserId":"car_one","cloudAccountUserExternalId":"456","cloudAccountUserName":"alice","ssoLoginUrl":"%s/login/app/app_123/saml2/sso"}],"totalCount":1}`, endpoint)
 		case "/v2/isolated-test/cloudAccountRoles/_/actions/listAssumableCloudAccountRoles":
 			roleCalls++
 			if r.URL.Query().Get("includePermissionTemplateRoles") != "true" || r.Header.Get("Authorization") == "" {

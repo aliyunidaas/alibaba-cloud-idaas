@@ -54,11 +54,11 @@ func selectRAMUser(in *bufio.Reader, out io.Writer, users []ramUser) (ramUser, e
 		if !strings.EqualFold(u.CloudAccountVendorType, vendorAlibaba) {
 			continue
 		}
-		if !numericID.MatchString(u.CloudAccountExternalId) || !numericID.MatchString(u.CloudAccountUserId) || strings.TrimSpace(u.CloudAccountUserName) == "" {
+		if !numericID.MatchString(u.CloudAccountExternalId) || !numericID.MatchString(u.CloudAccountUserExternalId) || strings.TrimSpace(u.CloudAccountUserName) == "" {
 			return ramUser{}, fmt.Errorf("missing or invalid RAM user identity")
 		}
 		choices = append(choices, u)
-		fmt.Fprintf(out, "[%d] %s (%s) / %s (UID %s)\n", len(choices), common.RoleDisplayCell(u.CloudAccountName), u.CloudAccountExternalId, common.RoleDisplayCell(u.CloudAccountUserName), u.CloudAccountUserId)
+		fmt.Fprintf(out, "[%d] %s (%s) / %s (UID %s)\n", len(choices), common.RoleDisplayCell(u.CloudAccountName), u.CloudAccountExternalId, common.RoleDisplayCell(u.CloudAccountUserName), u.CloudAccountUserExternalId)
 	}
 	if len(choices) == 0 {
 		return ramUser{}, fmt.Errorf("no supported cloud users (currently Alibaba Cloud RAM only); check user SSO and employee bindings")
@@ -94,7 +94,7 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 	if err != nil {
 		return err
 	}
-	entry, err := parseSSOEntry(user.ConsoleLoginUrl, instance, issuer)
+	entry, err := parseSSOEntry(user.SSOLoginURL, instance, issuer)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 	}
 	// Short labels are for display only. Identity checks always use full IDs.
 	tail := func(id string) string { return id[max(0, len(id)-4):] }
-	name := strings.Join([]string{prefix, sanitizeName(user.CloudAccountUserName), tail(instanceID), tail(user.CloudAccountExternalId), tail(user.CloudAccountUserId)}, "-")
+	name := strings.Join([]string{prefix, sanitizeName(user.CloudAccountUserName), tail(instanceID), tail(user.CloudAccountExternalId), tail(user.CloudAccountUserExternalId)}, "-")
 	region := parseRegionFromPop(pop)
 	if region == "" {
 		region = "cn-hangzhou"

@@ -236,7 +236,7 @@ alibaba-cloud-idaas show roles --json
 
 查询本人已绑定的云用户，首期支持阿里云 RAM 用户，无需云角色。沿用 `show roles` 的六个参数。配置可唯一确定实例与客户端时可省略 `--instance`。`--vpc` 只影响 API 端点。
 
-设备授权可能打开浏览器。请手动打开 `consoleLoginUrl` 并核对浏览器中的 IDaaS 身份，系统会按该身份重新校验登录资格。部分用户可能暂无可用链接。CLI 不自动打开或保存控制台链接。
+设备授权可能打开浏览器。`cloudAccountUserId` 是 IDaaS 内部资源 ID，`cloudAccountUserExternalId` 是用于核对登录身份的 RAM UserId。请手动打开 `ssoLoginUrl` 并核对浏览器中的 IDaaS 身份，系统会按该身份重新校验登录资格。部分用户可能暂无可用链接。CLI 不自动打开或保存控制台链接。
 
 `--json` 在所有分页成功后仅输出 `entities` 和实际条数 `totalCount`，空结果为 `{"entities":[],"totalCount":0}`。任一页失败即退出，不输出部分结果。
 

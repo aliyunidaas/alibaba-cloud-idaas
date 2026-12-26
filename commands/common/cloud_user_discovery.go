@@ -10,14 +10,15 @@ import (
 // AccessibleCloudAccountUser is a visible binding. The browser's identity
 // and current authorization determine whether console sign-in succeeds.
 type AccessibleCloudAccountUser struct {
-	CloudAccountId          string `json:"cloudAccountId"`
-	CloudAccountName        string `json:"cloudAccountName"`
-	CloudAccountDescription string `json:"cloudAccountDescription,omitempty"`
-	CloudAccountVendorType  string `json:"cloudAccountVendorType"`
-	CloudAccountExternalId  string `json:"cloudAccountExternalId"`
-	CloudAccountUserId      string `json:"cloudAccountUserId"`
-	CloudAccountUserName    string `json:"cloudAccountUserName"`
-	ConsoleLoginUrl         string `json:"consoleLoginUrl,omitempty"`
+	CloudAccountId             string `json:"cloudAccountId"`
+	CloudAccountName           string `json:"cloudAccountName"`
+	CloudAccountDescription    string `json:"cloudAccountDescription,omitempty"`
+	CloudAccountVendorType     string `json:"cloudAccountVendorType"`
+	CloudAccountExternalId     string `json:"cloudAccountExternalId"`
+	CloudAccountUserId         string `json:"cloudAccountUserId"`
+	CloudAccountUserExternalId string `json:"cloudAccountUserExternalId"`
+	CloudAccountUserName       string `json:"cloudAccountUserName"`
+	SSOLoginURL                string `json:"ssoLoginUrl,omitempty"`
 }
 
 type AccessibleCloudAccountUserList struct {

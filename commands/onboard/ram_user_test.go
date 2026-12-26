@@ -22,10 +22,10 @@ const testSSO = "https://tenant.example/login/app/app_123/saml2/sso"
 const testAuth = "https://signin.aliyun.com/oauth2/v1/auth?response_type=code&client_id=4038181954557748008&redirect_uri=http%3A%2F%2F127.0.0.1%3A12345%2Fcli%2Fcallback&state=synthetic&code_challenge=sample&code_challenge_method=S256"
 
 func TestRAMSelection(t *testing.T) {
-	users := []ramUser{{CloudAccountVendorType: "aws"}, {CloudAccountVendorType: vendorAlibaba, CloudAccountExternalId: "123", CloudAccountUserId: "456", CloudAccountUserName: "alice\nname"}, {CloudAccountVendorType: vendorAlibaba, CloudAccountExternalId: "123", CloudAccountUserId: "789", CloudAccountUserName: "bob"}}
+	users := []ramUser{{CloudAccountVendorType: "aws"}, {CloudAccountVendorType: vendorAlibaba, CloudAccountExternalId: "123", CloudAccountUserId: "car_one", CloudAccountUserExternalId: "456", CloudAccountUserName: "alice\nname"}, {CloudAccountVendorType: vendorAlibaba, CloudAccountExternalId: "123", CloudAccountUserId: "car_two", CloudAccountUserExternalId: "789", CloudAccountUserName: "bob"}}
 	var out bytes.Buffer
 	got, err := selectRAMUser(bufio.NewReader(strings.NewReader("2\n")), &out, users)
-	if err != nil || got.CloudAccountUserId != "789" || strings.Contains(out.String(), "alice\nname") {
+	if err != nil || got.CloudAccountUserId != "car_two" || got.CloudAccountUserExternalId != "789" || strings.Contains(out.String(), "alice\nname") {
 		t.Fatalf("selection: %v %v", got, err)
 	}
 	for _, input := range []string{"", "0", "-1", "3", "invalid"} {
@@ -33,7 +33,7 @@ func TestRAMSelection(t *testing.T) {
 			t.Errorf("accepted %q", input)
 		}
 	}
-	for _, list := range [][]ramUser{nil, users[:1], {{CloudAccountVendorType: vendorAlibaba}}} {
+	for _, list := range [][]ramUser{nil, users[:1], {{CloudAccountVendorType: vendorAlibaba}}, {{CloudAccountVendorType: vendorAlibaba, CloudAccountExternalId: "123", CloudAccountUserId: "456", CloudAccountUserName: "legacy"}}} {
 		if _, err = selectRAMUser(bufio.NewReader(strings.NewReader("1")), io.Discard, list); err == nil {
 			t.Error("expected no valid identity")
 		}
@@ -100,7 +100,7 @@ func TestRAMOAuthProcess(t *testing.T) {
 		t.Skip("POSIX CLI integration")
 	}
 	entry, _ := url.Parse(testSSO)
-	user := ramUser{CloudAccountExternalId: "123", CloudAccountUserId: "456"}
+	user := ramUser{CloudAccountExternalId: "123", CloudAccountUserId: "car_one", CloudAccountUserExternalId: "456"}
 	for _, tc := range []struct {
 		name, account, kind, uid string
 		success                  bool

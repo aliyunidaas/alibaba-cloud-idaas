@@ -236,7 +236,7 @@ alibaba-cloud-idaas show roles --json
 
 List your bound cloud users (initially Alibaba Cloud RAM users) with the same six flags as `show roles`. No role is required. You can omit `--instance` when the profile identifies one instance and client. `--vpc` affects only the API endpoint.
 
-Device authorization may open a browser. Open the returned `consoleLoginUrl` manually and check which IDaaS user is signed in there. IDaaS checks that browser identity again at sign-in. A binding may have no available link. The CLI never opens or saves console links.
+Device authorization may open a browser. `cloudAccountUserId` identifies the IDaaS resource. `cloudAccountUserExternalId` is the RAM UserId used to verify the signed-in identity. Open the returned `ssoLoginUrl` manually and check which IDaaS user is signed in there. IDaaS checks that browser identity again at sign-in. A binding may have no available link. The CLI never opens or saves console links.
 
 `--json` returns only `entities` and the collected `totalCount` after all pages succeed. An empty result is `{"entities":[],"totalCount":0}`. A failed page aborts the command without partial output.
 

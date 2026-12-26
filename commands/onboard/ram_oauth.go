@@ -129,7 +129,7 @@ func authorizeRAM(ctx context.Context, exe string, entry *url.URL, separate bool
 	}
 	var caller struct{ AccountId, IdentityType, UserId string }
 	if json.Unmarshal(output, &caller) != nil || caller.IdentityType != "RAMUser" ||
-		caller.AccountId != user.CloudAccountExternalId || caller.UserId != user.CloudAccountUserId {
+		caller.AccountId != user.CloudAccountExternalId || caller.UserId != user.CloudAccountUserExternalId {
 		return nil, fmt.Errorf("OAuth identity does not match the selected RAM user; check the browser account and retry in the same browser session")
 	}
 	return readVerifiedProfile(file, region)
