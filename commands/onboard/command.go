@@ -90,7 +90,7 @@ func BuildCommand() *cli.Command {
 		Description: "--target selects configuration targets. To install cloud CLI executables, run install-cloud-cli before or separately from onboard.",
 		Flags: []cli.Flag{
 			stringFlagInstance,
-			&cli.StringFlag{Name: "identity-type", Value: "role", Usage: "role or cloud-user (currently Alibaba Cloud China, OAuth)"},
+			&cli.StringFlag{Name: "identity-type", Value: "role", Usage: "role or cloud-user (currently Alibaba Cloud China/International, OAuth)"},
 			&cli.BoolFlag{Name: "separate-sso", Usage: "For cloud-user, confirm SSO before opening OAuth instead of using RelayState"},
 			stringFlagTarget,
 			&cli.StringFlag{Name: "result-file", Usage: "Write a credential-free versioned JSON result to a new file; progress remains on the terminal"},
@@ -217,7 +217,7 @@ func runOnboard(opts *onboardOptions) (runErr error) {
 	if opts.identityType == "cloud-user" {
 		result.Stage = "list_users"
 		utils.Stdout.Println("[3/4] Listing accessible cloud users ...")
-		users, err := common.DiscoverAccessibleCloudAccountUsers(httpClient, pop, discovery.InstanceId, token)
+		users, err := common.DiscoverAccessibleCloudAccountUsersForOnboard(httpClient, pop, discovery.InstanceId, token)
 		if err != nil {
 			return err
 		}

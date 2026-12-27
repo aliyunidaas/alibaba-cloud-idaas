@@ -52,7 +52,7 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | Flag | Alias | Description | Default | Required |
 |------|------|------|--------|------|
 | `--instance` | `-i` | IDaaS instance domain (inferred from an existing profile when omitted) | — | When not inferable |
-| `--identity-type` | — | `role` or `cloud-user` (China site, aliyun-cli only) | role | No |
+| `--identity-type` | — | `role` or `cloud-user` (Alibaba Cloud China/International, aliyun-cli only) | role | No |
 | `--separate-sso` | — | Confirm RAM user SSO before starting OAuth | false | No |
 | `--target` | — | Configuration targets (comma-separated: `aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`) | all applicable | No |
 | `--aws-region` | — | Explicit AWS region override; must match the role ARN partition. Compatible existing regions are retained when omitted | by partition | No |
@@ -65,16 +65,16 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 
 #### RAM user profiles (preview)
 
-Use Alibaba Cloud CLI 3.3.10 on macOS or Linux with the China site. Enable user SSO, bind the employee, grant the device client `cloud_account_user:read`, and assign the RAM user to `official-cli`.
+Use Alibaba Cloud CLI 3.3.10 on macOS or Linux. Supports Alibaba Cloud China (`china_mainland`) and International (`global`) accounts according to `cloudAccountSite`. Enable user SSO, bind the employee, grant the device client the default scope `urn:cloud:idaas:pam|.all offline_access` (including `cloud_account_user:read`), and assign the RAM user to `official-cli`. `onboard` always requests the default scope (use `show cloud-users --scope` if you only need read-only listing with a narrower scope).
 
 ```shell
 alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --identity-type cloud-user
 aliyun sts GetCallerIdentity --profile <printed-name>
 ```
 
-Complete device login if prompted, select a user, and confirm the identity and consent in the same browser. If RelayState leaves you at the console, press Ctrl+C and retry with `--separate-sso`. Ask a RAM administrator if application access is denied. OAuth times out after five minutes.
+Complete device login if prompted, select a user, and confirm the identity and consent in the same browser. If your instance uses a custom alias domain with a dynamic issuer and the SSO entry host is rejected, retry with the instance default domain via `--instance <default-domain>`. If RelayState leaves you at the console, press Ctrl+C and retry with `--separate-sso`. Ask a RAM administrator if application access is denied. OAuth times out after five minutes.
 
-The CLI verifies the account, RAMUser type and UID before adding a profile to `~/.aliyun/config.json`. Existing defaults are preserved. Use `--prefix` to customize names. Collisions receive a numeric suffix. Alibaba Cloud CLI handles refresh.
+The CLI verifies the account, RAMUser type and UID before saving the profile to `~/.aliyun/config.json`. Existing defaults are preserved. Use `--prefix` to customize names. If a profile with the same name and `mode=OAuth` already exists, the CLI prompts before overwriting in place (declining appends a numeric suffix); non-OAuth profiles are never overwritten. Alibaba Cloud CLI handles refresh.
 
 ### `install-cloud-cli`
 

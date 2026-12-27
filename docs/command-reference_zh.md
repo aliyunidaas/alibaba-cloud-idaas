@@ -52,7 +52,7 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 | 参数 | 别名 | 说明 | 默认值 | 必填 |
 |------|------|------|--------|------|
 | `--instance` | `-i` | IDaaS 实例域名（未传时从已有 profile 推断） | — | 无法推断时必填 |
-| `--identity-type` | — | `role` 或 `cloud-user`（中国站，仅支持 aliyun-cli） | role | 否 |
+| `--identity-type` | — | `role` 或 `cloud-user`（阿里云中国站/国际站，仅支持 aliyun-cli） | role | 否 |
 | `--separate-sso` | — | RAM 用户分步登录，确认免登后再打开 OAuth | false | 否 |
 | `--target` | — | 要生成配置的目标（逗号分隔：`aliyun-cli`/`aws-cli`/`tencentcloud-cli`/`none`） | 全部适用 | 否 |
 | `--aws-region` | — | 显式覆盖 AWS 地域，须匹配角色 ARN 分区；不传时保留已有合法地域 | 按分区选择 | 否 |
@@ -65,16 +65,16 @@ alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --client-id app_xxx 
 
 #### RAM 用户 Profile（试用）
 
-macOS 或 Linux 需已安装阿里云 CLI（按 3.3.10 适配）。管理员需开启用户 SSO，绑定员工与 RAM 用户，给设备客户端授予 `cloud_account_user:read`，并在 RAM 为目标用户分配 `official-cli` 应用访问权。
+macOS 或 Linux 需已安装阿里云 CLI（按 3.3.10 适配），按 `cloudAccountSite` 自动支持阿里云中国站（`china_mainland`）与国际站（`global`）账号。管理员需开启用户 SSO，绑定员工与 RAM 用户，给设备客户端授予默认 Scope `urn:cloud:idaas:pam|.all offline_access`（包含 `cloud_account_user:read`），并在 RAM 为目标用户分配 `official-cli` 应用访问权。`onboard` 固定使用默认 Scope（如需最小权限仅查询列表，请使用 `show cloud-users --scope`）。
 
 ```shell
 alibaba-cloud-idaas onboard --instance acme.aliyunidaas.com --identity-type cloud-user
 aliyun sts GetCallerIdentity --profile <命令输出的名称>
 ```
 
-按提示完成设备登录，选择 RAM 用户，在同一浏览器核对身份并确认授权。默认尝试通过 RelayState 直达授权页。若停留在控制台，用 Ctrl+C 结束等待，再加 `--separate-sso` 重试。若提示添加访问者，请联系 RAM 管理员。OAuth 等待上限为 5 分钟。
+按提示完成设备登录，选择 RAM 用户，在同一浏览器核对身份并确认授权。若通过非默认自定义域名且授权服务器启用动态 issuer 导致 SSO 入口校验不通过，请改用实例默认域名执行 `--instance <default-domain>`。默认尝试通过 RelayState 直达授权页。若停留在控制台，用 Ctrl+C 结束等待，再加 `--separate-sso` 重试。若提示添加访问者，请联系 RAM 管理员。OAuth 等待上限为 5 分钟。
 
-CLI 校验云账号、RAMUser 类型和用户 UID 后才向 `~/.aliyun/config.json` 添加 OAuth Profile。使用 `--prefix` 指定前缀，重名自动加序号，已有默认配置保持不变。凭证由官方 CLI 刷新，业务权限取决于 RAM 当前授权。
+CLI 校验云账号、RAMUser 类型和用户 UID 后才写入 `~/.aliyun/config.json`。使用 `--prefix` 指定前缀，已有默认配置保持不变。若已存在同名且 `mode=OAuth` 的 Profile，CLI 会提示确认是否原地覆盖（拒绝或直接回车则追加序号后缀）；非 OAuth Profile 永不覆盖。凭证由官方 CLI 刷新，业务权限取决于 RAM 当前授权。
 
 ### `install-cloud-cli`
 

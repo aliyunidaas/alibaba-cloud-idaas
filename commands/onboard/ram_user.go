@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aliyunidaas/alibaba-cloud-idaas/commands/common"
@@ -58,7 +59,15 @@ func selectRAMUser(in *bufio.Reader, out io.Writer, users []ramUser) (ramUser, e
 			return ramUser{}, fmt.Errorf("missing or invalid RAM user identity")
 		}
 		choices = append(choices, u)
-		fmt.Fprintf(out, "[%d] %s (%s) / %s (UID %s)\n", len(choices), common.RoleDisplayCell(u.CloudAccountName), u.CloudAccountExternalId, common.RoleDisplayCell(u.CloudAccountUserName), u.CloudAccountUserExternalId)
+		siteSuffix := ""
+		if strings.TrimSpace(u.CloudAccountSite) != "" {
+			siteSuffix = ", " + common.RoleDisplayCell(u.CloudAccountSite)
+		}
+		linkSuffix := ""
+		if strings.TrimSpace(u.SSOLoginURL) == "" {
+			linkSuffix = " [no SSO login URL]"
+		}
+		fmt.Fprintf(out, "[%d] %s (%s%s) / %s (UID %s)%s\n", len(choices), common.RoleDisplayCell(u.CloudAccountName), u.CloudAccountExternalId, siteSuffix, common.RoleDisplayCell(u.CloudAccountUserName), u.CloudAccountUserExternalId, linkSuffix)
 	}
 	if len(choices) == 0 {
 		return ramUser{}, fmt.Errorf("no supported cloud users (currently Alibaba Cloud RAM only); check user SSO and employee bindings")
@@ -76,21 +85,67 @@ func selectRAMUser(in *bufio.Reader, out io.Writer, users []ramUser) (ramUser, e
 }
 
 func parseSSOEntry(raw, instance, issuer string) (*url.URL, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, fmt.Errorf("no SSO login URL is currently available for the selected RAM user; verify user SSO and instance default domain configuration")
+	}
 	u, err := url.Parse(raw)
 	// The discovery issuer can use the instance default domain even for a custom alias.
 	iss, _ := url.Parse(issuer)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" ||
-		(!strings.EqualFold(u.Host, instance) && (iss == nil || iss.Scheme != "https" || !strings.EqualFold(u.Host, iss.Host))) ||
 		!samlEntry.MatchString(u.EscapedPath()) || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("invalid or untrusted RAM user SSO entry")
 	}
+	if !strings.EqualFold(u.Host, instance) && (iss == nil || iss.Scheme != "https" || !strings.EqualFold(u.Host, iss.Host)) {
+		return nil, fmt.Errorf("invalid or untrusted RAM user SSO entry; if you used a custom alias domain, retry with the instance default domain via --instance <default-domain>")
+	}
 	return u, nil
+}
+
+func ramAuthorizationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+}
+
+func existingOAuthProfileName(path, base string) (string, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return "", false
+	}
+	root, err := common.DecodeConfigObject(data)
+	if err != nil {
+		return "", false
+	}
+	profiles, ok := root["profiles"].([]any)
+	if !ok {
+		return "", false
+	}
+	for _, p := range profiles {
+		m, _ := p.(map[string]any)
+		key, _ := m["name"].(string)
+		if key != "" && strings.EqualFold(key, base) && m["mode"] == "OAuth" {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+func promptOverwriteOAuthProfile(in *bufio.Reader, out io.Writer, name string) bool {
+	fmt.Fprintf(out, "Profile %q already exists (mode=OAuth). Overwrite? [y/N]: ", name)
+	line, err := in.ReadString('\n')
+	if err != nil && !(err == io.EOF && len(line) > 0) {
+		return false
+	}
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return answer == "y" || answer == "yes"
 }
 
 func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer string, users []ramUser, result *onboardResult) error {
 	result.Stage = "select_user"
 	in := bufio.NewReader(os.Stdin)
 	user, err := selectRAMUser(in, os.Stdout, users)
+	if err != nil {
+		return err
+	}
+	site, err := resolveRAMOAuthSite(user.CloudAccountSite)
 	if err != nil {
 		return err
 	}
@@ -110,7 +165,7 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 	name := strings.Join([]string{prefix, sanitizeName(user.CloudAccountUserName), tail(instanceID), tail(user.CloudAccountExternalId), tail(user.CloudAccountUserExternalId)}, "-")
 	region := parseRegionFromPop(pop)
 	if region == "" {
-		region = "cn-hangzhou"
+		region = site.region
 	}
 	files := targetFiles("aliyun-cli", nil)
 	if len(files) != 1 {
@@ -126,8 +181,8 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 			return fmt.Errorf("SSO cancelled")
 		}
 	}
-	fmt.Printf("[4/4] Confirm official-cli for %s / %s in the same browser. If access is denied, ask your RAM admin to assign official-cli to this user.\n", user.CloudAccountExternalId, common.RoleDisplayCell(user.CloudAccountUserName))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	fmt.Printf("[4/4] Confirm official-cli (%s) for %s / %s in the same browser. If access is denied, ask your RAM admin to assign official-cli to this user.\n", site.siteType, user.CloudAccountExternalId, common.RoleDisplayCell(user.CloudAccountUserName))
+	ctx, stop := ramAuthorizationContext(context.Background())
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -143,18 +198,28 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 		return err
 	}
 	result.Stage = "write_targets"
-	saved, err := saveRAMProfile(files[0], name, profile)
+	overwriteOAuth := false
+	if existingName, ok := existingOAuthProfileName(files[0], name); ok {
+		overwriteOAuth = promptOverwriteOAuthProfile(in, os.Stdout, existingName)
+	}
+	saved, overwritten, err := saveRAMProfile(files[0], name, profile, overwriteOAuth)
 	if err != nil {
+		result.Targets = append(result.Targets, targetResult{Target: "aliyun-cli", Status: "failed", Files: files, ErrorCode: "configuration_write_failed"})
 		return err
 	}
 	result.ProfileCount = 1
 	result.Targets = append(result.Targets, targetResult{Target: "aliyun-cli", Status: "success", Files: files})
-	utils.Stdout.Printf("Verified RAM user. Profile saved: %s\n  aliyun sts GetCallerIdentity --profile %s\n", saved, saved)
+	if overwritten {
+		utils.Stdout.Printf("Verified RAM user. Profile updated: %s\n  aliyun sts GetCallerIdentity --profile %s\n", saved, saved)
+	} else {
+		utils.Stdout.Printf("Verified RAM user. Profile saved: %s\n  aliyun sts GetCallerIdentity --profile %s\n", saved, saved)
+	}
 	return nil
 }
 
-func saveRAMProfile(path, base string, profile map[string]any) (string, error) {
+func saveRAMProfile(path, base string, profile map[string]any, overwriteOAuth bool) (string, bool, error) {
 	name := base
+	overwritten := false
 	err := common.UpdateConfigFile(path, func(data []byte) ([]byte, error) {
 		root := map[string]any{}
 		if len(data) > 0 {
@@ -173,23 +238,41 @@ func saveRAMProfile(path, base string, profile map[string]any) (string, error) {
 			}
 		}
 		used := map[string]bool{}
-		for _, p := range profiles {
+		matchIdx := -1
+		matchName := ""
+		matchIsOAuth := false
+		for i, p := range profiles {
 			m, _ := p.(map[string]any)
 			key, _ := m["name"].(string)
 			if key == "" {
 				return nil, fmt.Errorf("invalid Alibaba Cloud CLI profile")
 			}
 			used[strings.ToLower(key)] = true
+			if strings.EqualFold(key, base) {
+				matchIdx = i
+				matchName = key
+				matchIsOAuth = m["mode"] == "OAuth"
+			}
 		}
-		for i := 2; used[strings.ToLower(name)]; i++ {
-			name = fmt.Sprintf("%s-%d", base, i)
+		if overwriteOAuth && matchIdx >= 0 && matchIsOAuth {
+			name = matchName
+			overwritten = true
+			profile["name"] = name
+			profiles[matchIdx] = profile
+			root["profiles"] = profiles
+		} else {
+			name = base
+			overwritten = false
+			for i := 2; used[strings.ToLower(name)]; i++ {
+				name = fmt.Sprintf("%s-%d", base, i)
+			}
+			profile["name"] = name
+			root["profiles"] = append(profiles, profile)
 		}
-		profile["name"] = name
-		root["profiles"] = append(profiles, profile)
 		if root["current"] == nil || root["current"] == "" {
 			root["current"] = name
 		}
 		return json.MarshalIndent(root, "", "  ")
 	})
-	return name, err
+	return name, overwritten, err
 }

@@ -20,18 +20,22 @@ func TestRAMOfficialCLIURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry, _ := url.Parse(testSSO)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	opened := 0
-	_, err = authorizeRAM(ctx, exe, entry, false, "cn-hangzhou", ramUser{}, func(link string) error {
-		opened++
-		u, e := url.Parse(link)
-		if e != nil || u.Host != entry.Host || u.Query().Get("RelayState") == "" {
-			t.Error("expected an SSO link containing the official authorization request")
-		}
-		return errors.New("stop before browser")
-	})
-	if opened != 1 || err == nil {
-		t.Fatalf("unexpected CLI output, calls=%d, error=%v", opened, err)
+	for _, site := range []string{"china_mainland", "global"} {
+		t.Run(site, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			opened := 0
+			_, err = authorizeRAM(ctx, exe, entry, false, "cn-hangzhou", ramUser{CloudAccountSite: site}, func(link string) error {
+				opened++
+				u, e := url.Parse(link)
+				if e != nil || u.Host != entry.Host || u.Query().Get("RelayState") == "" {
+					t.Error("expected an SSO link containing the official authorization request")
+				}
+				return errors.New("stop before browser")
+			})
+			if opened != 1 || err == nil {
+				t.Fatalf("unexpected CLI output for %s, calls=%d, error=%v", site, opened, err)
+			}
+		})
 	}
 }

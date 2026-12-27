@@ -152,3 +152,42 @@ func TestRoleDiscoveryPreservesHints(t *testing.T) {
 		})
 	}
 }
+
+func TestDiscoveryPopRequestIDFallbackAndOnboardErrors(t *testing.T) {
+	t.Run("pop-header-fallback", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Acs-Request-Id", "acs-header-1")
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"Code":"InvalidAction.NotFound","RequestId":"acs-body-1"}`)
+		}))
+		defer srv.Close()
+		got, err := DiscoverAccessibleCloudAccountUsers(srv.Client(), srv.URL, "instance", "access-secret")
+		if got != nil || err == nil || !strings.Contains(err.Error(), "request_id=acs-header-1") {
+			t.Fatalf("expected X-Acs-Request-Id fallback, got %v", err)
+		}
+	})
+	t.Run("pop-body-fallback-and-redaction", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"Code":"Throttling","RequestId":"acs-body-2"}`)
+		}))
+		defer srv.Close()
+		got, err := DiscoverAccessibleCloudAccountUsers(srv.Client(), srv.URL, "instance", "access-secret")
+		if got != nil || err == nil || !strings.Contains(err.Error(), "request_id=acs-body-2") {
+			t.Fatalf("expected POP RequestId body fallback, got %v", err)
+		}
+	})
+	t.Run("pop-header-redacts-token", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Acs-Request-Id", "prefix.access-secret")
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprint(w, `{"error":"unauthorized_scope"}`)
+		}))
+		defer srv.Close()
+		got, err := DiscoverAccessibleCloudAccountUsersForOnboard(srv.Client(), srv.URL, "instance", "access-secret")
+		if got != nil || err == nil || !strings.Contains(err.Error(), "request_id=[redacted]") || strings.Contains(err.Error(), "access-secret") ||
+			strings.Contains(err.Error(), "--scope") || !strings.Contains(err.Error(), "cloud_account_user:read") || !strings.Contains(err.Error(), "--force-new") {
+			t.Fatalf("unexpected onboard 403 error: %v", err)
+		}
+	})
+}

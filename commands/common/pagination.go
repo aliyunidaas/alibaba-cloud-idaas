@@ -40,6 +40,15 @@ func diagnostic(value, token, cursor string) string {
 	return value
 }
 
+func firstDiagnostic(token, cursor string, candidates ...string) string {
+	for _, value := range candidates {
+		if value != "" {
+			return diagnostic(value, token, cursor)
+		}
+	}
+	return ""
+}
+
 // Only scalar error codes are safe to include in a diagnostic.
 func pageCode(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -79,21 +88,22 @@ func fetchAllPages[T any](client *http.Client, endpoint url.URL, accessToken str
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes+1))
 		resp.Body.Close()
 		cursor := query.Get("nextToken")
-		requestID := diagnostic(resp.Header.Get("X-IDaaS-Request-ID"), accessToken, cursor)
+		requestID := firstDiagnostic(accessToken, cursor, resp.Header.Get("X-IDaaS-Request-ID"), resp.Header.Get("X-Acs-Request-Id"))
 		if readErr != nil || len(body) > maxPageBytes {
 			return nil, fmt.Errorf("page %d response unreadable or too large (request_id=%s)", page, requestID)
 		}
 		var wire struct {
-			Entities  []T             `json:"entities"`
-			NextToken string          `json:"nextToken"`
-			Success   *bool           `json:"success"`
-			Error     string          `json:"error"`
-			Code      json.RawMessage `json:"code"`
-			RequestID string          `json:"request_id"`
+			Entities     []T             `json:"entities"`
+			NextToken    string          `json:"nextToken"`
+			Success      *bool           `json:"success"`
+			Error        string          `json:"error"`
+			Code         json.RawMessage `json:"code"`
+			RequestID    string          `json:"request_id"`
+			PopRequestID string          `json:"RequestId"`
 		}
 		decodeErr := json.Unmarshal(body, &wire)
 		if requestID == "" {
-			requestID = diagnostic(wire.RequestID, accessToken, cursor)
+			requestID = firstDiagnostic(accessToken, cursor, wire.RequestID, wire.PopRequestID)
 		}
 		code := pageCode(wire.Code)
 		failed := wire.Success != nil && !*wire.Success

@@ -195,7 +195,7 @@ func writeUserPage(w http.ResponseWriter, name, endpoint string, calls int) {
 			fmt.Fprint(w, `{"entities":[{"cloudAccountUserId":"car_100","cloudAccountUserExternalId":"100"}],"totalCount":1}`)
 		}
 	default:
-		fmt.Fprintf(w, `{"entities":[{"cloudAccountId":"internal","cloudAccountName":"prod","cloudAccountVendorType":"alibaba_cloud","cloudAccountExternalId":"000123","cloudAccountUserId":"car_one","cloudAccountUserExternalId":"001","cloudAccountUserName":"alice","ssoLoginUrl":"%s/login/app/app%%2Ftest/saml2/sso"}]}`, endpoint)
+		fmt.Fprintf(w, `{"entities":[{"cloudAccountId":"internal","cloudAccountName":"prod","cloudAccountVendorType":"alibaba_cloud","cloudAccountSite":"global","cloudAccountExternalId":"000123","cloudAccountUserId":"car_one","cloudAccountUserExternalId":"001","cloudAccountUserName":"alice","ssoLoginUrl":"%s/login/app/app%%2Ftest/saml2/sso"}]}`, endpoint)
 	}
 }
 
@@ -238,7 +238,7 @@ func checkDiscoveryOutput(t *testing.T, name, endpoint string, stdout *bytes.Buf
 			t.Fatal("missing link or unsafe account display")
 		}
 	case "vpc-custom":
-		for _, want := range []string{"browser identity", "prod", "alibaba_cloud", "000123", "alice", "car_one", "UID: 001", endpoint + "/login/app/app%2Ftest/saml2/sso"} {
+		for _, want := range []string{"browser identity", "prod", "alibaba_cloud", "site: global", "000123", "alice", "car_one", "UID: 001", endpoint + "/login/app/app%2Ftest/saml2/sso"} {
 			if calls != 1 || !strings.Contains(out, want) {
 				t.Errorf("unexpected sign-in output, missing %s", want)
 			}

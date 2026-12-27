@@ -177,8 +177,12 @@ func showCloudUsers(c *cli.Context) error {
 	fmt.Fprintf(&out, "Found %d cloud user(s). Open a console link manually and verify the signed-in browser identity.\n", list.TotalCount)
 	cell := common.RoleDisplayCell
 	for i, u := range list.Entities {
-		fmt.Fprintf(&out, "\n%d. %s (%s, account ID: %s)\n   User: %s (ID: %s, UID: %s)\n",
-			i+1, cell(u.CloudAccountName), cell(u.CloudAccountVendorType), cell(u.CloudAccountExternalId),
+		sitePart := ""
+		if strings.TrimSpace(u.CloudAccountSite) != "" {
+			sitePart = ", site: " + cell(u.CloudAccountSite)
+		}
+		fmt.Fprintf(&out, "\n%d. %s (%s%s, account ID: %s)\n   User: %s (ID: %s, UID: %s)\n",
+			i+1, cell(u.CloudAccountName), cell(u.CloudAccountVendorType), sitePart, cell(u.CloudAccountExternalId),
 			cell(u.CloudAccountUserName), cell(u.CloudAccountUserId), cell(u.CloudAccountUserExternalId))
 		if strings.TrimSpace(u.SSOLoginURL) == "" {
 			out.WriteString("   No console login link currently available.\n")
