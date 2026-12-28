@@ -3,6 +3,7 @@ package onboard
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -105,37 +107,61 @@ func ramAuthorizationContext(parent context.Context) (context.Context, context.C
 	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 }
 
-func existingOAuthProfileName(path, base string) (string, bool) {
+func ramProfileName(prefix, instanceID string, user ramUser) string {
+	// Only the label is normalized. Bind the suffix to the complete identity.
+	id := sha256.Sum256([]byte(instanceID + "\x00" + user.CloudAccountExternalId + "\x00" + user.CloudAccountUserExternalId))
+	return fmt.Sprintf("%s-%s-%x", prefix, sanitizeName(user.CloudAccountUserName), id[:12])
+}
+
+func existingOAuthProfile(path, base string) map[string]any {
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) == 0 {
-		return "", false
+		return nil
 	}
 	root, err := common.DecodeConfigObject(data)
 	if err != nil {
-		return "", false
+		return nil
 	}
-	profiles, ok := root["profiles"].([]any)
-	if !ok {
-		return "", false
-	}
+	profiles, _ := root["profiles"].([]any)
+	var match map[string]any
 	for _, p := range profiles {
 		m, _ := p.(map[string]any)
 		key, _ := m["name"].(string)
-		if key != "" && strings.EqualFold(key, base) && m["mode"] == "OAuth" {
-			return key, true
+		if key != "" && strings.EqualFold(key, base) {
+			if match != nil || m["mode"] != "OAuth" {
+				return nil
+			}
+			match = m
 		}
 	}
-	return "", false
+	return match
 }
 
-func promptOverwriteOAuthProfile(in *bufio.Reader, out io.Writer, name string) bool {
-	fmt.Fprintf(out, "Profile %q already exists (mode=OAuth). Overwrite? [y/N]: ", name)
-	line, err := in.ReadString('\n')
-	if err != nil && !(err == io.EOF && len(line) > 0) {
-		return false
+func promptOverwriteOAuthProfile(ctx context.Context, in *bufio.Reader, out io.Writer, name string, user ramUser) (bool, error) {
+	fmt.Fprintf(out, "OAuth profile %q, new account %s / %s (UID %s) [y=replace, Enter/N=save as new, q=cancel]: ", name, user.CloudAccountExternalId, common.RoleDisplayCell(user.CloudAccountUserName), user.CloudAccountUserExternalId)
+	// A terminal read cannot be interrupted by context cancellation. On a
+	// signal the CLI exits without waiting for another line from stdin.
+	answer := make(chan string, 1)
+	go func() {
+		defer close(answer)
+		if line, err := in.ReadString('\n'); err == nil {
+			answer <- strings.ToLower(strings.TrimSpace(line))
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case line, ok := <-answer:
+		if ok {
+			switch line {
+			case "y", "yes":
+				return true, nil
+			case "", "n", "no":
+				return false, nil
+			}
+		}
+		return false, fmt.Errorf("profile confirmation cancelled")
 	}
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes"
 }
 
 func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer string, users []ramUser, result *onboardResult) error {
@@ -160,9 +186,7 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 	if prefix == "" {
 		prefix = "aliyun-user"
 	}
-	// Short labels are for display only. Identity checks always use full IDs.
-	tail := func(id string) string { return id[max(0, len(id)-4):] }
-	name := strings.Join([]string{prefix, sanitizeName(user.CloudAccountUserName), tail(instanceID), tail(user.CloudAccountExternalId), tail(user.CloudAccountUserExternalId)}, "-")
+	name := ramProfileName(prefix, instanceID, user)
 	region := parseRegionFromPop(pop)
 	if region == "" {
 		region = site.region
@@ -182,14 +206,14 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 		}
 	}
 	fmt.Printf("[4/4] Confirm official-cli (%s) for %s / %s in the same browser. If access is denied, ask your RAM admin to assign official-cli to this user.\n", site.siteType, user.CloudAccountExternalId, common.RoleDisplayCell(user.CloudAccountUserName))
-	ctx, stop := ramAuthorizationContext(context.Background())
-	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
 	executable, err := exec.LookPath("aliyun")
 	if err != nil {
 		return err
 	}
+	ctx, stop := ramAuthorizationContext(context.Background())
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
 	profile, err := authorizeRAM(ctx, executable, entry, opts.separateSSO, region, user, utils.OpenUrl)
 	if err != nil {
 		return err
@@ -198,11 +222,20 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 		return err
 	}
 	result.Stage = "write_targets"
-	overwriteOAuth := false
-	if existingName, ok := existingOAuthProfileName(files[0], name); ok {
-		overwriteOAuth = promptOverwriteOAuthProfile(in, os.Stdout, existingName)
+	existing := existingOAuthProfile(files[0], name)
+	if existing != nil {
+		overwrite, err := promptOverwriteOAuthProfile(ctx, in, os.Stdout, existing["name"].(string), user)
+		if err != nil {
+			return err
+		}
+		if !overwrite {
+			existing = nil
+		}
 	}
-	saved, overwritten, err := saveRAMProfile(files[0], name, profile, overwriteOAuth)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	saved, overwritten, err := saveRAMProfile(files[0], name, profile, existing)
 	if err != nil {
 		result.Targets = append(result.Targets, targetResult{Target: "aliyun-cli", Status: "failed", Files: files, ErrorCode: "configuration_write_failed"})
 		return err
@@ -217,7 +250,7 @@ func onboardRAMUser(opts *onboardOptions, instance, instanceID, pop, issuer stri
 	return nil
 }
 
-func saveRAMProfile(path, base string, profile map[string]any, overwriteOAuth bool) (string, bool, error) {
+func saveRAMProfile(path, base string, profile, confirmed map[string]any) (string, bool, error) {
 	name := base
 	overwritten := false
 	err := common.UpdateConfigFile(path, func(data []byte) ([]byte, error) {
@@ -249,12 +282,23 @@ func saveRAMProfile(path, base string, profile map[string]any, overwriteOAuth bo
 			}
 			used[strings.ToLower(key)] = true
 			if strings.EqualFold(key, base) {
+				if confirmed != nil && matchIdx >= 0 {
+					return nil, fmt.Errorf("ambiguous OAuth profile; retry with another prefix")
+				}
 				matchIdx = i
 				matchName = key
 				matchIsOAuth = m["mode"] == "OAuth"
 			}
 		}
-		if overwriteOAuth && matchIdx >= 0 && matchIsOAuth {
+		if confirmed != nil {
+			if matchIdx < 0 || !matchIsOAuth || !reflect.DeepEqual(profiles[matchIdx], confirmed) {
+				return nil, fmt.Errorf("OAuth profile changed during confirmation; retry")
+			}
+			for _, key := range []string{"region_id", "language", "output_format"} {
+				if value, ok := confirmed[key].(string); ok && value != "" {
+					profile[key] = value
+				}
+			}
 			name = matchName
 			overwritten = true
 			profile["name"] = name

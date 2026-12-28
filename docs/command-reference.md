@@ -74,7 +74,9 @@ aliyun sts GetCallerIdentity --profile <printed-name>
 
 Complete device login if prompted, select a user, and confirm the identity and consent in the same browser. If your instance uses a custom alias domain with a dynamic issuer and the SSO entry host is rejected, retry with the instance default domain via `--instance <default-domain>`. If RelayState leaves you at the console, press Ctrl+C and retry with `--separate-sso`. Ask a RAM administrator if application access is denied. OAuth times out after five minutes.
 
-The CLI verifies the account, RAMUser type and UID before saving the profile to `~/.aliyun/config.json`. Existing defaults are preserved. Use `--prefix` to customize names. If a profile with the same name and `mode=OAuth` already exists, the CLI prompts before overwriting in place (declining appends a numeric suffix); non-OAuth profiles are never overwritten. Alibaba Cloud CLI handles refresh.
+The CLI verifies the account, RAMUser type and UID before saving the profile to `~/.aliyun/config.json`. Existing defaults are preserved. Use `--prefix` to customize names. The suffix uses a digest of the full instance, account and user IDs. Earlier preview profiles keep their original names. Use the newly printed name for subsequent commands.
+
+For a matching OAuth profile, enter `y` to replace credentials and retain region, language and output format, or press Enter to append a numbered profile. Enter `q` to cancel. Incomplete input cancels the write. Non-OAuth profiles are never overwritten. Alibaba Cloud CLI handles refresh. Versions other than 3.3.10 and unknown versions trigger a compatibility warning.
 
 ### `install-cloud-cli`
 

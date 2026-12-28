@@ -130,6 +130,18 @@ func authorizeRAM(ctx context.Context, exe string, entry *url.URL, separate bool
 	}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
+	versionCtx, stopVersion := context.WithTimeout(child, 3*time.Second)
+	version := exec.CommandContext(versionCtx, exe, "version")
+	version.Dir, version.Env = home, ramChildEnv(home)
+	version.WaitDelay = time.Second
+	output, versionErr := version.Output()
+	stopVersion()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if versionErr != nil || strings.TrimSpace(string(output)) != "3.3.10" {
+		fmt.Fprintln(os.Stderr, "Warning: RAM OAuth is tested with aliyun CLI 3.3.10. This installation is unverified.")
+	}
 	cmd := command(child, "configure", "--mode", "OAuth")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -183,7 +195,7 @@ func authorizeRAM(ctx context.Context, exe string, entry *url.URL, separate bool
 	}
 	check, stop := context.WithTimeout(ctx, 30*time.Second)
 	defer stop()
-	output, err := command(check, "sts", "GetCallerIdentity", "--region", region, "--mode", "OAuth").Output()
+	output, err = command(check, "sts", "GetCallerIdentity", "--region", region, "--mode", "OAuth").Output()
 	if err != nil {
 		return nil, fmt.Errorf("cannot verify OAuth identity using GetCallerIdentity")
 	}

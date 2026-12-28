@@ -74,7 +74,9 @@ aliyun sts GetCallerIdentity --profile <命令输出的名称>
 
 按提示完成设备登录，选择 RAM 用户，在同一浏览器核对身份并确认授权。若通过非默认自定义域名且授权服务器启用动态 issuer 导致 SSO 入口校验不通过，请改用实例默认域名执行 `--instance <default-domain>`。默认尝试通过 RelayState 直达授权页。若停留在控制台，用 Ctrl+C 结束等待，再加 `--separate-sso` 重试。若提示添加访问者，请联系 RAM 管理员。OAuth 等待上限为 5 分钟。
 
-CLI 校验云账号、RAMUser 类型和用户 UID 后才写入 `~/.aliyun/config.json`。使用 `--prefix` 指定前缀，已有默认配置保持不变。若已存在同名且 `mode=OAuth` 的 Profile，CLI 会提示确认是否原地覆盖（拒绝或直接回车则追加序号后缀）；非 OAuth Profile 永不覆盖。凭证由官方 CLI 刷新，业务权限取决于 RAM 当前授权。
+CLI 校验云账号、RAMUser 类型和用户 UID 后才写入 `~/.aliyun/config.json`。使用 `--prefix` 指定前缀，已有默认配置保持不变。名称后缀由完整实例 ID、云账号 ID 和用户 UID 的摘要生成。旧预览版 Profile 保留原名，后续使用新配置时请指定本次输出的名称。
+
+遇到同名 OAuth Profile 时，输入 `y` 更新凭证并保留地域、语言和输出格式，直接回车则追加序号。输入 `q` 或输入未完成即中断时取消写入。非 OAuth Profile 永不覆盖。凭证由官方 CLI 刷新，业务权限取决于 RAM 当前授权。官方 CLI 版本无法识别或不是 3.3.10 时会提示兼容性警告。
 
 ### `install-cloud-cli`
 

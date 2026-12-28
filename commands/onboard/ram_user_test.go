@@ -86,26 +86,48 @@ func TestRAMRelay(t *testing.T) {
 	}
 }
 
+func TestRAMProfileIdentity(t *testing.T) {
+	user := ramUser{CloudAccountUserName: "alice", CloudAccountExternalId: "15678", CloudAccountUserExternalId: "19012"}
+	name := ramProfileName("aliyun-user", "inst-11234", user)
+	for _, ids := range [][3]string{{"inst-21234", "15678", "19012"}, {"inst-11234", "25678", "19012"}, {"inst-11234", "15678", "29012"}} {
+		user.CloudAccountExternalId, user.CloudAccountUserExternalId = ids[1], ids[2]
+		if ramProfileName("aliyun-user", ids[0], user) == name {
+			t.Fatal("different identities share a profile name")
+		}
+	}
+}
+
+func TestRAMConfirmationCancelled(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if yes, err := promptOverwriteOAuthProfile(ctx, bufio.NewReader(r), io.Discard, "user", ramUser{}); yes || !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled prompt must return without input")
+	}
+}
+
 func TestRAMProfileMerge(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
-	existing := []byte(`{"current":"role","extra":123456789123456789,"profiles":[{"name":"role","mode":"External"},{"name":"user","mode":"OAuth","oauth_access_token":"old"}]}`)
+	existing := []byte(`{"current":"role","extra":123456789123456789,"profiles":[{"name":"role","mode":"External"},{"name":"user","mode":"OAuth","oauth_access_token":"old","region_id":"cn-beijing","language":"zh","output_format":"table","oauth_refresh_token":"obsolete"}]}`)
 	if err := os.WriteFile(path, existing, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if existingName, ok := existingOAuthProfileName(path, "USER"); !ok || existingName != "user" {
-		t.Fatalf("expected existing OAuth profile match, got %q %v", existingName, ok)
+	confirmed := existingOAuthProfile(path, "USER")
+	if confirmed["name"] != "user" {
+		t.Fatal("expected existing OAuth profile match")
 	}
-	if _, ok := existingOAuthProfileName(path, "role"); ok {
-		t.Fatal("non-OAuth profile must not match existingOAuthProfileName")
+	if existingOAuthProfile(path, "role") != nil {
+		t.Fatal("non-OAuth profile must not match")
 	}
-	if !promptOverwriteOAuthProfile(bufio.NewReader(strings.NewReader("y\n")), io.Discard, "user") {
-		t.Fatal("expected y to confirm overwrite")
-	}
-	if promptOverwriteOAuthProfile(bufio.NewReader(strings.NewReader("\n")), io.Discard, "user") {
-		t.Fatal("expected empty answer to default to no")
+	for input, want := range map[string]string{"y\n": "overwrite", "\n": "append", "n\n": "append", "q\n": "cancel", "": "cancel", "y": "cancel"} {
+		yes, err := promptOverwriteOAuthProfile(context.Background(), bufio.NewReader(strings.NewReader(input)), io.Discard, "user", ramUser{})
+		if (err != nil) != (want == "cancel") || yes != (want == "overwrite") {
+			t.Fatalf("unexpected confirmation for %q", input)
+		}
 	}
 	// Overwrite existing OAuth profile in place when confirmed.
-	name, overwritten, err := saveRAMProfile(path, "user", map[string]any{"mode": "OAuth", "oauth_access_token": "fresh"}, true)
+	name, overwritten, err := saveRAMProfile(path, "user", map[string]any{"mode": "OAuth", "oauth_access_token": "fresh", "region_id": "cn-hangzhou"}, confirmed)
 	if err != nil || name != "user" || !overwritten {
 		t.Fatalf("expected in-place overwrite, got %q %v %v", name, overwritten, err)
 	}
@@ -113,13 +135,23 @@ func TestRAMProfileMerge(t *testing.T) {
 	if !bytes.Contains(data, []byte(`"fresh"`)) || bytes.Contains(data, []byte(`"old"`)) {
 		t.Fatalf("expected refreshed OAuth profile in place: %s", data)
 	}
-	// Never overwrite a non-OAuth profile even if overwriteOAuth is true.
-	name, overwritten, err = saveRAMProfile(path, "role", map[string]any{"mode": "OAuth"}, true)
+	savedProfile := existingOAuthProfile(path, "user")
+	if savedProfile["region_id"] != "cn-beijing" || savedProfile["language"] != "zh" || savedProfile["output_format"] != "table" || savedProfile["oauth_refresh_token"] != nil {
+		t.Fatal("preferences lost or stale credentials retained")
+	}
+	if _, _, err := saveRAMProfile(path, "user", map[string]any{"mode": "OAuth"}, confirmed); err == nil {
+		t.Fatal("accepted stale overwrite confirmation")
+	}
+	// Never overwrite a non-OAuth profile.
+	if _, _, err := saveRAMProfile(path, "role", map[string]any{"mode": "OAuth"}, confirmed); err == nil {
+		t.Fatal("expected changed provider to invalidate confirmation")
+	}
+	name, overwritten, err = saveRAMProfile(path, "role", map[string]any{"mode": "OAuth"}, nil)
 	if err != nil || name != "role-2" || overwritten {
 		t.Fatalf("must not overwrite non-OAuth profile: %q %v %v", name, overwritten, err)
 	}
-	// Append suffix when overwriteOAuth is false.
-	name, overwritten, err = saveRAMProfile(path, "user", map[string]any{"mode": "OAuth"}, false)
+	// Append suffix when no overwrite was confirmed.
+	name, overwritten, err = saveRAMProfile(path, "user", map[string]any{"mode": "OAuth"}, nil)
 	if err != nil || name != "user-2" || overwritten {
 		t.Fatalf("expected user-2 suffix: %q %v %v", name, overwritten, err)
 	}
@@ -131,10 +163,16 @@ func TestRAMProfileMerge(t *testing.T) {
 	if json.Unmarshal(data, &saved) != nil || len(saved.Profiles) != 4 || saved.Current != "role" || saved.Profiles[0].Mode != "External" || saved.Profiles[1].Name != "user" || saved.Profiles[2].Name != "role-2" || saved.Profiles[3].Name != "user-2" || !bytes.Contains(data, []byte("123456789123456789")) {
 		t.Fatal("unexpected merge")
 	}
+	if err = os.WriteFile(path, []byte(`{"profiles":[{"name":"User","mode":"OAuth"},{"name":"user","mode":"OAuth"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if existingOAuthProfile(path, "user") != nil {
+		t.Fatal("ambiguous name was offered for replacement")
+	}
 	if err = os.WriteFile(path, []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = saveRAMProfile(path, "user", map[string]any{}, false); err == nil {
+	if _, _, err = saveRAMProfile(path, "user", map[string]any{}, nil); err == nil {
 		t.Fatal("expected error")
 	}
 	data, _ = os.ReadFile(path)
@@ -176,6 +214,7 @@ test -z "${ALIBABA_CLOUD_ACCESS_KEY_ID:-}"
 test "${HTTPS_PROXY:-}" = "http://proxy.corp.local:8080"
 test "${SSL_CERT_FILE:-}" = "/tmp/corp-ca.pem"
 test "$HOME" = "$PWD" || test "$HOME" = "/private$PWD" || test "/private$HOME" = "$PWD"
+if [ "$1" = version ]; then echo 3.3.10; exit 0; fi
 if [ "$1" = configure ]; then
  read site
  test "$site" = ` + tc.choice + `
@@ -238,6 +277,7 @@ func TestRAMOAuthTermination(t *testing.T) {
 		exe := filepath.Join(dir, "aliyun")
 		script := `#!/bin/sh
 set -eu
+if [ "$1" = version ]; then echo 3.3.10; exit 0; fi
 read site
 echo '{}' > "$HOME/.aliyun/config.json"
 kill -TERM "$PPID"
@@ -293,6 +333,7 @@ func TestRAMOnboardWriteFailureRecordsFailedTarget(t *testing.T) {
 	exe := filepath.Join(home, "aliyun")
 	script := `#!/bin/sh
 set -eu
+if [ "$1" = version ]; then echo 3.3.10; exit 0; fi
 if [ "$1" = configure ]; then
  read site
  echo '` + testAuth + `'
@@ -346,6 +387,7 @@ func testRAMOnboard(t *testing.T, home, endpoint, broker, aliFile string) {
 	exe := filepath.Join(home, "aliyun")
 	script := `#!/bin/sh
 set -eu
+if [ "$1" = version ]; then echo 3.3.10; exit 0; fi
 if [ "$1" = configure ]; then
  read site
  echo '` + testAuth + `'
@@ -364,13 +406,17 @@ fi
 	}
 	original := os.Stdin
 	defer func() { os.Stdin = original }()
-	for i, identity := range []string{"cloud-user", "cloud-user", "ram-user"} {
+	for i, identity := range []string{"cloud-user", "cloud-user", "ram-user", "cloud-user", "cloud-user", "cloud-user"} {
+		previous, err := os.ReadFile(aliFile)
+		if err != nil {
+			t.Fatal(err)
+		}
 		input, w, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
 		}
 		os.Stdin = input
-		w.WriteString("1\n\n")
+		w.WriteString([]string{"1\n", "1\n\n\n", "1\n\n", "1\ny\n", "1\nq\n", "1\n"}[i])
 		w.Close()
 		app := &cli.App{Commands: []*cli.Command{BuildCommand()}}
 		args := []string{"idaas", "onboard", "--instance", strings.TrimPrefix(endpoint, "https://"), "--client-id", "iap_cloud_idaas_cli", "--config", broker, "--identity-type", identity}
@@ -379,6 +425,13 @@ fi
 		}
 		err = app.Run(args)
 		input.Close()
+		if i >= 4 {
+			current, readErr := os.ReadFile(aliFile)
+			if err == nil || !strings.Contains(err.Error(), "confirmation cancelled") || readErr != nil || !bytes.Equal(previous, current) {
+				t.Fatalf("cancelled confirmation must leave profiles unchanged: %v, %v", err, readErr)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
