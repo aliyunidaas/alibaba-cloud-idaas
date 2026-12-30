@@ -4,11 +4,29 @@
 
 For published releases, see [GitHub Releases](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases). This file summarizes the major changes in each version, newest first. Entries marked as pending release describe development builds.
 
+### v0.2.8-beta
+
+Released on 2026-12-30. [Release notes](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.8-beta).
+
+- Added `show cloud-users` to list accessible cloud account users across all pages.
+- Added `onboard --identity-type cloud-user` in preview for RAM user OAuth profiles in Alibaba Cloud CLI on macOS and Linux. Both China and International accounts are supported. Role mode remains the default.
+- The CLI verifies the account, RAM user type and UID before saving. During reauthorization, you can update credentials or create a new profile. The CLI preserves defaults and concurrent profile changes.
+
+### v0.2.7-beta
+
+Released on 2026-12-10. [Release notes](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.7-beta).
+
+- Added `install-cloud-cli` to install Alibaba Cloud CLI, AWS CLI and Tencent Cloud TCCLI on demand.
+
+### v0.2.6-beta
+
+Released on 2026-11-18. [Release notes](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.6-beta).
+
+- Added cloud role display metadata and support for exporting complete role lists.
+
 ### v0.2.5-beta
 
-Pending release.
-
-- Added `onboard --identity-type cloud-user` for Alibaba Cloud CLI OAuth profiles.
+Released on 2026-11-11. [Release notes](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.5-beta).
 
 - Restored unambiguous cloud discovery when the implicit default profile is non-cloud, while preserving explicit selections and rejecting ambiguous contexts; completed the command argument tables.
 

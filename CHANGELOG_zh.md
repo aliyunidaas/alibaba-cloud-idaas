@@ -4,11 +4,29 @@
 
 已发布版本见 [GitHub Releases](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases)。本文件按版本倒序汇总主要变更，标注“待发布”的条目属于开发构建。
 
+### v0.2.8-beta
+
+2026-12-30 已发布。[发布说明](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.8-beta)。
+
+- 新增 `show cloud-users`，分页列出当前用户可访问的云账号用户。
+- 新增 `onboard --identity-type cloud-user` 预览功能。在 macOS 和 Linux 上，可为阿里云中国站和国际站的 RAM 用户配置阿里云 CLI OAuth Profile。默认仍使用角色模式。
+- 保存前校验云账号、RAM 用户类型和 UID。重新授权时可选择更新凭证或新建 Profile，保留默认配置和其他进程的并发修改。
+
+### v0.2.7-beta
+
+2026-12-10 已发布。[发布说明](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.7-beta)。
+
+- 新增 `install-cloud-cli`，可按需安装阿里云 CLI、AWS CLI 和腾讯云 TCCLI。
+
+### v0.2.6-beta
+
+2026-11-18 已发布。[发布说明](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.6-beta)。
+
+- 补充云角色展示信息，支持导出完整角色列表。
+
 ### v0.2.5-beta
 
-待发布。
-
-- 新增 `onboard --identity-type cloud-user`，可在阿里云 CLI 配置独立的 RAM 用户 OAuth Profile。
+2026-11-11 已发布。[发布说明](https://github.com/aliyunidaas/alibaba-cloud-idaas/releases/tag/v0.2.5-beta)。
 
 - 修复隐式默认指向非 cloud profile 时的无歧义角色发现兜底，保留显式选择与歧义保护，并补齐命令参数表。
 
